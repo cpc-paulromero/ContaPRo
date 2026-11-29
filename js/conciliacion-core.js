@@ -151,18 +151,8 @@ function parseSIRE(text,mod){
   var hdr=splitLine(lines[0],d).map(norm);
   var isRCE=hdr.indexOf('bigravadodg')>-1,isRVIE=hdr.indexOf('bigravada')>-1;
   res.shape=isRCE?'compras':(isRVIE?'ventas':null);
-  if(!res.shape){
-    /* Respaldo: cabeceras con nombres distintos a los oficiales. Se reconocen por sinónimos y solo se acepta si están las columnas esenciales. */
-    var aoa=lines.slice(0,3000).map(function(l){return splitLine(l,d)}),hd=detectHeader(aoa,mod),m=hd.map;
-    if(hd.row>=0&&['tipo','serie','numero','total'].every(function(k){return m[k]!=null})&&(m.base!=null||m.biDG!=null||m.igv!=null)){
-      var rr2=rowsFromAoa(aoa,hd.row,m,mod);
-      res.rows=rr2.rows;res.bad=rr2.bad;res.shape=mod;res.fallback=true;
-      var rc=findRucInAoa(aoa,hd.row);if(rc)res.ruc[rc]=rr2.rows.length;
-      rr2.rows.forEach(function(r){var p=String(r.fecha||'').slice(0,7).replace('-','');if(/^\d{6}$/.test(p))res.periodo[p]=(res.periodo[p]||0)+1});
-      return res;
-    }
-    res.errors.push('No se reconoció la cabecera del archivo. Se esperaba una propuesta RVIE SIRE o RCE descargada desde SUNAT.');return res;
-  }
+  if(!res.shape){res.errors.push('No se reconoció la cabecera del archivo. Se esperaba una propuesta RVIE SIRE o RCE descargada desde SUNAT.');return res}
+
   if(res.shape!==mod){
     res.errors.push('El archivo corresponde a '+MOD[res.shape].sireLong+', pero este módulo espera '+MOD[mod].sireLong+'.');return res;
   }
@@ -282,6 +272,20 @@ function rowsFromAoa(aoa,hrow,map,mod){
     out.push(mkRec(mod,f));
   }
   return {rows:out,bad:bad};
+}
+/* Importador del registro exportado del sistema contable (Excel/CSV): cabeceras flexibles por sinónimos.
+   Aplica SOLO al registro del ERP; los archivos del SIRE siguen leyéndose por su cabecera oficial (parseSIRE). */
+function parseTabular(aoa,mod){
+  var res={rows:[],bad:0,ruc:{},periodo:{},map:{},hrow:-1,errors:[]};
+  var hd=detectHeader(aoa,mod),m=hd.map;res.map=m;res.hrow=hd.row;
+  if(hd.row<0){res.errors.push('No encontré la fila de cabecera del registro (busqué en las primeras 40 filas).');return res}
+  var etiq={tipo:'tipo de comprobante',serie:'serie',numero:'número',total:'total'};
+  var miss=['tipo','serie','numero','total'].filter(function(k){return m[k]==null}).map(function(k){return etiq[k]});
+  if(miss.length){res.errors.push('No reconozco estas columnas en el archivo: '+miss.join(', ')+'. Revisa los nombres de las cabeceras.');return res}
+  var rr=rowsFromAoa(aoa,hd.row,m,mod);res.rows=rr.rows;res.bad=rr.bad;
+  var rc=findRucInAoa(aoa,hd.row);if(rc)res.ruc[rc]=rr.rows.length;
+  rr.rows.forEach(function(r){var p=String(r.fecha||'').slice(0,7).replace('-','');if(/^\d{6}$/.test(p))res.periodo[p]=(res.periodo[p]||0)+1});
+  return res;
 }
 /* Busca un RUC declarado en las filas previas a la cabecera (p. ej. «RUC: 20545047641») */
 function findRucInAoa(aoa,upTo){
@@ -574,7 +578,7 @@ function corrAnalizar(A,B){
   });
   return out;
 }
-var API={norm,parseNum,r2,toISO,pad2,validRUC,ESQUEMA,LIBROS,MOD,parsePLEName,mkRec,keyOf,parsePLE,parseSIRE,SIRE_COLS,DEFS,autoMap,detectHeader,rowsFromAoa,findRucInAoa,carKey,carSerie,carNum,dg,lpad,vchOf,dupDetect,acumular,cross,previewDiff,fusionarCargas,corrAnalizar};
+var API={norm,parseNum,r2,toISO,pad2,validRUC,ESQUEMA,LIBROS,MOD,parsePLEName,mkRec,keyOf,parsePLE,parseSIRE,SIRE_COLS,DEFS,autoMap,detectHeader,rowsFromAoa,parseTabular,findRucInAoa,carKey,carSerie,carNum,dg,lpad,vchOf,dupDetect,acumular,cross,previewDiff,fusionarCargas,corrAnalizar};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 else root.Concil=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

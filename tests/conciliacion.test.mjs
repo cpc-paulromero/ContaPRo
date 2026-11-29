@@ -48,10 +48,16 @@ test('previewDiff cuenta nuevos, cambios e iguales', () => {
 test('parseSIRE rechaza cabecera desconocida', () => {
   assert.ok(C.parseSIRE('a,b,c\n1,2,3', 'compras').errors.length > 0);
 });
-test('SIRE: cabeceras con otros nombres se reconocen por sinónimos', () => {
+test('SIRE: sin cabecera oficial se rechaza (no hay lectura flexible)', () => {
   const t = 'Fecha Emision;Tipo Comprobante;Serie;Numero;RUC Proveedor;Razon Social;Base Imponible;IGV;Total;Moneda\n05/10/2026;01;F001;123;20100049181;PROVEEDOR SAC;100.00;18.00;118.00;PEN\n';
-  const r = C.parseSIRE(t, 'compras');
-  assert.equal(r.errors.length, 0); assert.equal(r.fallback, true); assert.equal(r.rows.length, 1);
-  assert.equal(r.rows[0].total, 118); assert.equal(r.rows[0].ndoc, '20100049181'); assert.equal(r.periodo['202610'], 1);
-  assert.ok(C.parseSIRE('a;b;c\n1;2;3', 'compras').errors.length);
+  assert.ok(C.parseSIRE(t, 'compras').errors.length);
+});
+test('Registro del sistema contable (Excel/CSV): cabeceras alternativas', () => {
+  const aoa = [['REGISTRO DE COMPRAS'], ['RUC: 20603019343'], [], ['Fecha Emision', 'Tipo Comprobante', 'Serie', 'Numero', 'RUC Proveedor', 'Razon Social', 'Base Imponible', 'IGV', 'Total', 'Moneda'],
+    [46300, '01', 'F001', 123, '20100049181', 'PROVEEDOR SAC', 100, 18, 118, 'PEN'], ['', '', '', '', '', '', '', '', '', '']];
+  const r = C.parseTabular(aoa, 'compras');
+  assert.equal(r.errors.length, 0); assert.equal(r.rows.length, 1); assert.equal(r.rows[0].total, 118); assert.equal(r.rows[0].ndoc, '20100049181');
+  assert.equal(r.rows[0].serie, 'F001'); assert.ok(r.ruc['20603019343']); assert.equal(Object.keys(r.periodo).length, 1);
+  const aoa2 = [['Fecha', 'Serie', 'Numero', 'Total', 'a', 'b']];
+  assert.ok(C.parseTabular(aoa2, 'compras').errors.length);
 });

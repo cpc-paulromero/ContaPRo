@@ -81,6 +81,19 @@ with sync_playwright() as p:
     with pg.expect_download() as dl2: pg.click("text=Exportar a Excel")
     import zipfile as _z; z2 = _z.ZipFile(dl2.value.path())
     check(b"900001" in z2.read("xl/worksheets/sheet2.xml") and b"pendiente de revisar" in z2.read("xl/worksheets/sheet2.xml"), "Detracciones: Excel con detalle y nota")
+    # registro de compras en Excel (cabeceras alternativas) como lado ERP del mes siguiente
+    import zipfile as _zz
+    xl = tmp / "registro.xlsx"
+    def cel(r, c, v): return f'<c r="{chr(65+c)}{r}" t="inlineStr"><is><t>{v}</t></is></c>' if isinstance(v, str) else f'<c r="{chr(65+c)}{r}"><v>{v}</v></c>'
+    filas = [["Fecha Emision","Tipo Comprobante","Serie","Numero","RUC Proveedor","Razon Social","Base Imponible","IGV","Total","Moneda"], ["10/11/2026","01","F001","7",PROV,"PROVEEDOR SAC",100,18,118,"PEN"]]
+    sh = "".join(f'<row r="{i+1}">' + "".join(cel(i+1, j, v) for j, v in enumerate(f)) + "</row>" for i, f in enumerate(filas))
+    with _zz.ZipFile(xl, "w") as zf:
+        zf.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
+        zf.writestr("xl/worksheets/sheet1.xml", f'<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{sh}</sheetData></worksheet>')
+    pg.evaluate("A.tab('cruce')"); pg.evaluate("Cruce.setSub('fuentes')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.set_input_files("#cx_compras_erp", str(xl)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
+    pg.wait_for_function("document.body.innerText.includes('registro.xlsx')", timeout=8000)
+    check("11/2026" in pg.inner_text("#view"), "ContaSis Excel: cabeceras alternativas reconocidas y período 11/2026 detectado")
     # respaldo .json incluye conciliación y detracciones y se restaura
     pg.evaluate("A.tab('emp')"); pg.wait_for_timeout(300)
     with pg.expect_download() as dl3: pg.evaluate("A.expJson()")

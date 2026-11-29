@@ -106,8 +106,16 @@
     const e = emp(), inp = document.getElementById(`cx_${mod}_${orig}`), f = inp && inp.files[0];
     if (!f) return toast('Elige un archivo.', 'err');
     try {
-      const text = await leerTexto(f); let res, per, rucs;
-      if (orig === 'sire') {
+      const tabular = orig === 'erp' && /\.(xlsx|csv)$/i.test(f.name);
+      const text = tabular ? '' : await leerTexto(f); let res, per, rucs;
+      if (tabular) {
+        /* registro del sistema contable en Excel/CSV: cabeceras alternativas (solo aquí, no en el SIRE) */
+        let aoa;
+        if (/\.xlsx$/i.test(f.name)) aoa = await leerXlsx(f);
+        else { const tx = await leerTexto(f); const d = [';', ',', '\t', '|'].map((x) => [x, (tx.split(/\r?\n/, 1)[0] || '').split(x).length]).sort((a, b) => b[1] - a[1])[0][0]; aoa = tx.split(/\r?\n/).map((l) => l.split(d).map((c) => c.replace(/^"|"$/g, ''))); }
+        res = C.parseTabular(aoa, mod); if (res.errors.length) return toast(res.errors[0], 'err');
+        per = Object.keys(res.periodo).sort((a, b) => res.periodo[b] - res.periodo[a])[0]; rucs = Object.keys(res.ruc);
+      } else if (orig === 'sire') {
         res = C.parseSIRE(text, mod); if (res.errors.length) return toast(res.errors[0], 'err');
         per = Object.keys(res.periodo).sort((a, b) => res.periodo[b] - res.periodo[a])[0]; rucs = Object.keys(res.ruc);
       } else {
@@ -148,10 +156,10 @@
   function vFuentes(e) {
     const d = new Date(), pd = new Date(d.getFullYear(), d.getMonth() - 1, 1), pv = pd.getFullYear() + '-' + String(pd.getMonth() + 1).padStart(2, '0');
     let h = `<div class="card"><h2>Fuentes de la conciliación — ${esc(e.nombre)}</h2>
-      <p class="muted small">Carga por período el registro del ERP (PLE 8.1 / 14.1 exportado de Contasis, .txt o .zip) y la propuesta del SIRE (RCE / RVIE). El período se toma del archivo; si no lo trae, se usa el de abajo. Cada carga se guarda por empresa y no altera la exportación de Compras a Contasis.</p>
+      <p class="muted small">Carga por período el registro del ERP (PLE 8.1 / 14.1 exportado de Contasis en .txt o .zip, o el registro en Excel/CSV; en Excel/CSV las cabeceras pueden variar y se reconocen por su nombre) y la propuesta del SIRE (RCE / RVIE). El período se toma del archivo; si no lo trae, se usa el de abajo. Cada carga se guarda por empresa y no altera la exportación de Compras a Contasis.</p>
       <div class="row"><div><label>Período si el archivo no lo indica</label><input type="month" id="cxPer" value="${pv}"></div></div></div>`;
     for (const mod of Object.keys(MODS)) {
-      h += `<div class="card"><h2>${MODS[mod]}</h2><div class="row">` + ['erp', 'sire'].map((o) => `<div><label>${ORIG[o]}</label><input type="file" id="cx_${mod}_${o}" accept=".txt,.csv,.zip"> <button class="b p" onclick="Cruce.cargar('${mod}','${o}')">Cargar</button></div>`).join('') + `</div>`;
+      h += `<div class="card"><h2>${MODS[mod]}</h2><div class="row">` + ['erp', 'sire'].map((o) => `<div><label>${ORIG[o]}</label><input type="file" id="cx_${mod}_${o}" accept="${o === 'erp' ? '.txt,.zip,.xlsx,.csv' : '.txt,.csv,.zip'}"> <button class="b p" onclick="Cruce.cargar('${mod}','${o}')">Cargar</button></div>`).join('') + `</div>`;
       const all = ['erp', 'sire'].flatMap((o) => cargas(mod, o).map((c) => Object.assign(c, { o })));
       h += all.length ? `<table><tr><th>Período</th><th>Origen</th><th>Archivo</th><th class="n">Comprobantes</th><th>Cargado</th><th></th></tr>` + all.sort((a, b) => a.periodo < b.periodo ? 1 : -1).map((c) => `<tr><td>${perTxt(c.periodo)}</td><td>${ORIG[c.o]}</td><td>${esc(c.fileName)}</td><td class="n">${c.rows.length}</td><td class="small">${new Date(c.loadedAt).toLocaleString('es-PE')}</td><td><button class="b d" onclick="Cruce.quitar('${c.clave}')">Quitar</button></td></tr>`).join('') + `</table>` : '<p class="muted small">Sin cargas todavía.</p>';
       h += `</div>`;
