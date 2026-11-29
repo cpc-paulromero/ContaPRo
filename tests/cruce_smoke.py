@@ -66,5 +66,15 @@ with sync_playwright() as p:
     t = pg.evaluate("""()=>{const d=JSON.parse(JSON.stringify(DB));d.empresas['20111111111']={ruc:'20111111111',nombre:'NUEVA SAC',periodos:{},plan:[['1','x']]};
       const k=Object.keys(d.empresas)[0];d.empresas[k].plan=(d.empresas[k].plan||[]).concat([['9','z']]);return previewRespaldo(d,DB)}""")
     check("Se agregan (1)" in t and "NUEVA SAC" in t and "cuentas del plan" in t, "respaldo: la vista previa lista empresas nuevas y cambios")
+    # Detracciones: constancias sintéticas; la 1 coincide con el comprobante F001-1 del ERP (100 + IGV = 118; tasa 4 % -> 5), la 2 queda sin registro
+    HD = "Tipo de Cuenta,Numero de Cuenta,Numero Constancia,Periodo Tributario,RUC Proveedor,Nombre Proveedor,Tipo de Documento Adquiriente,Numero de Documento Adquiriente,Nombre/Razon Social del Adquiriente,Fecha Pago,Monto Deposito,Tipo Bien,Tipo Operacion,Tipo de Comprobante,Serie de Comprobante,Numero de Comprobante,Numero de pago de Detracciones,"
+    dc = tmp / "constancias.csv"
+    dc.write_text("\r\n".join([HD, f"01,1,900001,202610,{PROV},PROVEEDOR SAC,6,{RUC},EMPRESA DEMO,05/10/2026,5.00,014,01,01,F001,00000001, ,", f"01,1,900002,202610,{PROV},PROVEEDOR SAC,6,{RUC},EMPRESA DEMO,06/10/2026,30.00,014,01,01,F001,00000099, ,"]) + "\r\n")
+    pg.evaluate("A.tab('detr')"); pg.wait_for_selector("text=Constancias de detracción")
+    pg.set_input_files("#dtF", str(dc)); pg.click("button[onclick=\"Detr.cargar()\"]"); pg.wait_for_selector("text=2 constancias")
+    check("35.00" in pg.inner_text("#view"), "Detracciones: constancias cargadas y totalizadas por tipo de bien")
+    pg.click("#view button:text-is('Cruce con el registro')"); pg.wait_for_selector("text=Todos (2)")
+    ct = pg.inner_text("#view")
+    check("Coincide (1)" in ct and "Sin comprobante en el registro (1)" in ct, "Detracciones: cruce con el registro del ERP")
     check(not errores, "sin errores de JavaScript" + ("" if not errores else ": " + errores[0]))
 sys.exit(1 if fallos else 0)

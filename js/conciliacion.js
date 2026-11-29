@@ -66,12 +66,15 @@
     toast('Conciliación subida a la nube.');
   };
 
+
   /* ---------- utilidades ---------- */
   const n2 = (n) => (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const perTxt = (p) => p.slice(4) + '/' + p.slice(0, 4);
   const datos = () => { const e = emp(); return e ? (S.cargados[e.ruc] || null) : null; };
   const cargas = (mod, orig) => { const d = datos() || {}, out = []; Object.keys(d).forEach((k) => { const m = /^cx\|(\d{6})\|(compras|ventas)\.(erp|sire)$/.exec(k); if (m && m[2] === mod && m[3] === orig) out.push({ periodo: m[1], clave: k, fileName: d[k].fileName, loadedAt: d[k].loadedAt, rows: d[k].rows }); }); return out.sort((a, b) => a.periodo < b.periodo ? -1 : 1); };
   const periodos = (mod) => { const s = new Set(); ['erp', 'sire'].forEach((o) => cargas(mod, o).forEach((c) => s.add(c.periodo))); return [...s].sort().reverse(); };
+  /* almacén compartido con otros módulos (p. ej. Detracciones): mismo IndexedDB y mismo espejo en lmi_datos */
+  Cr.almacen = { asegurar: () => ensure(), datos: () => datos(), escribir: (clave, valor) => escribir(emp().ruc, clave, valor), cargas, periodos };
   const opciones = () => Object.assign({}, OPT0, (datos() || {}).cxo || {});
   const notas = () => (datos() || {}).nt || {};
   async function leerTexto(f) {
