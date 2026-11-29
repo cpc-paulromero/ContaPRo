@@ -1343,16 +1343,17 @@ A.generar=async(conCab)=>{
 A.descMes=async(a,m,conCab)=>{const e=emp();const r=e.periodos[a][m];download(await construirXlsx(r.filas,conCab,e),nombreArchivo(e,a,m,conCab?'REVISAR':'SUBIR'));};
 A.delMes=async(a,m)=>{if(await ask('¿Eliminar el mes '+mesLabel(a,m)+' del historial?')){const e=emp();delete e.periodos[a][m];delP.add(pk(e.ruc,a,m));if(!Object.keys(e.periodos[a]).length)delete e.periodos[a];save();render();}};
 A.verMes=(a,m)=>{A.ver=[a,m];render();};
-A.expJson=()=>download(new Blob([JSON.stringify(DB)],{type:'application/json'}),'respaldo_registro_compras_'+iso(new Date())+'.json');
+A.expJson=async()=>{let o=DB;try{if(window.Cruce){const c=await Cruce.respaldo(Object.keys(DB.empresas));if(Object.keys(c).length)o=Object.assign({},DB,{cruce:c});}}catch(e){console.error(e);toast('No se pudo incluir la conciliación en el respaldo: '+e.message,'err');}
+  download(new Blob([JSON.stringify(o)],{type:'application/json'}),'respaldo_registro_compras_'+iso(new Date())+'.json')};
 A.impJson=async()=>{
   const f=$('#fJson').files[0];if(!f)return toast('Elige el archivo de respaldo (.json).','err');
   try{
     const d=JSON.parse(await f.text());if(!d||![1,2].includes(d.v)||!d.empresas||typeof d.empresas!=='object')throw new Error('Archivo de respaldo no válido');
-    if(!(await ask(window.previewRespaldo?previewRespaldo(d,DB):'Esto reemplazará TODOS los datos actuales de este navegador por los del respaldo. ¿Continuar?','Restaurar')))return;
+    if(!(await ask((window.previewRespaldo?previewRespaldo(d,DB):'Esto reemplazará TODOS los datos actuales de este navegador por los del respaldo. ¿Continuar?')+(d.cruce?'\n\nEl respaldo incluye datos de conciliación y detracciones: reemplazarán los actuales.':''),'Restaurar')))return;
     for(const r of Object.keys(d.empresas))ensureEmp(d.empresas[r]);
     await clearAll();dirtyP.clear();delP.clear();delE.clear();dirtyB.clear();
     DB={v:2,empresas:d.empresas,activa:(d.activa&&d.empresas[d.activa])?d.activa:(Object.keys(d.empresas)[0]||null),plantilla:d.plantilla||null,ssco:(d.ssco&&d.ssco.items)?Object.assign(blankSsco(),d.ssco):blankSsco()};
-    markAllDirty();save();await saveQ;P=null;A.rep=null;A.ver=null;render();toast('Respaldo restaurado: '+Object.keys(d.empresas).length+' empresa(s).');
+    markAllDirty();save();await saveQ;if(d.cruce&&window.Cruce)await Cruce.restaurar(d.cruce);P=null;A.rep=null;A.ver=null;render();toast('Respaldo restaurado: '+Object.keys(d.empresas).length+' empresa(s).');
   }catch(err){console.error(err);toast(err.message,'err');}
 };
 async function stgInfo(){

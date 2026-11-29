@@ -151,7 +151,18 @@ function parseSIRE(text,mod){
   var hdr=splitLine(lines[0],d).map(norm);
   var isRCE=hdr.indexOf('bigravadodg')>-1,isRVIE=hdr.indexOf('bigravada')>-1;
   res.shape=isRCE?'compras':(isRVIE?'ventas':null);
-  if(!res.shape){res.errors.push('No se reconoció la cabecera del archivo. Se esperaba una propuesta RVIE SIRE o RCE descargada desde SUNAT.');return res}
+  if(!res.shape){
+    /* Respaldo: cabeceras con nombres distintos a los oficiales. Se reconocen por sinónimos y solo se acepta si están las columnas esenciales. */
+    var aoa=lines.slice(0,3000).map(function(l){return splitLine(l,d)}),hd=detectHeader(aoa,mod),m=hd.map;
+    if(hd.row>=0&&['tipo','serie','numero','total'].every(function(k){return m[k]!=null})&&(m.base!=null||m.biDG!=null||m.igv!=null)){
+      var rr2=rowsFromAoa(aoa,hd.row,m,mod);
+      res.rows=rr2.rows;res.bad=rr2.bad;res.shape=mod;res.fallback=true;
+      var rc=findRucInAoa(aoa,hd.row);if(rc)res.ruc[rc]=rr2.rows.length;
+      rr2.rows.forEach(function(r){var p=String(r.fecha||'').slice(0,7).replace('-','');if(/^\d{6}$/.test(p))res.periodo[p]=(res.periodo[p]||0)+1});
+      return res;
+    }
+    res.errors.push('No se reconoció la cabecera del archivo. Se esperaba una propuesta RVIE SIRE o RCE descargada desde SUNAT.');return res;
+  }
   if(res.shape!==mod){
     res.errors.push('El archivo corresponde a '+MOD[res.shape].sireLong+', pero este módulo espera '+MOD[mod].sireLong+'.');return res;
   }

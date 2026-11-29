@@ -52,10 +52,23 @@
       else await Cloud.insert('lmi_datos', [{ empresa_id: c.id, clave, valor }], { upsert: true, onConflict: 'empresa_id,clave' });
     } catch (e) { toast('No se pudo guardar en la nube (' + clave + '): ' + e.message, 'err'); }
   }
+  /* respaldo .json: conciliación y detracciones de todas las empresas (solo local; no toca la nube) */
+  Cr.respaldo = async (rucs) => {
+    const out = {}; for (const r of rucs) { const d = await leerLocal(r); if (Object.keys(d).length) out[r] = d; } return out;
+  };
+  Cr.restaurar = async (obj) => {
+    const d = await abrir(), t = d.transaction('kv', 'readwrite'), st = t.objectStore('kv');
+    await new Promise((res, rej) => {
+      st.clear();
+      Object.keys(obj).forEach((r) => Object.keys(obj[r]).forEach((k) => st.put(obj[r][k], r + '|' + k)));
+      t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error);
+    });
+    S.cargados = {}; S.cargando = {};
+  };
   Cr.traer = async () => {
     const e = emp(), c = e && cloudEmp(e.ruc); if (!c) return toast('Esta empresa aún no está en la nube.', 'err');
     try {
-      const f = await Cloud.select('lmi_datos', `select=clave,valor&empresa_id=eq.${c.id}&or=(clave.like.cx%7C*,clave.eq.cxo,clave.eq.nt)`) || [];
+      const f = await Cloud.select('lmi_datos', `select=clave,valor&empresa_id=eq.${c.id}&or=(clave.like.cx%7C*,clave.like.dc%7C*,clave.eq.cxo,clave.eq.nt)`) || [];
       for (const x of f) { const d = await abrir(); await new Promise((res) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(x.valor, e.ruc + '|' + x.clave); t.oncomplete = res; }); }
       S.cargados[e.ruc] = await leerLocal(e.ruc); toast(`Traídos de la nube: ${f.length} elemento(s).`); render();
     } catch (er) { toast(er.message, 'err'); }

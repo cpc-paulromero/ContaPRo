@@ -81,6 +81,15 @@ with sync_playwright() as p:
     with pg.expect_download() as dl2: pg.click("text=Exportar a Excel")
     import zipfile as _z; z2 = _z.ZipFile(dl2.value.path())
     check(b"900001" in z2.read("xl/worksheets/sheet2.xml") and b"pendiente de revisar" in z2.read("xl/worksheets/sheet2.xml"), "Detracciones: Excel con detalle y nota")
+    # respaldo .json incluye conciliación y detracciones y se restaura
+    pg.evaluate("A.tab('emp')"); pg.wait_for_timeout(300)
+    with pg.expect_download() as dl3: pg.evaluate("A.expJson()")
+    import json as _j; bk = _j.loads(open(dl3.value.path(), encoding="utf-8").read())
+    check(RUC in bk.get("cruce", {}) and any(k.startswith("dc|") for k in bk["cruce"][RUC]) and any(k.startswith("cx|") for k in bk["cruce"][RUC]), "respaldo .json: incluye conciliación y detracciones")
+    pg.evaluate("Cruce.restaurar({})"); pg.evaluate("Detr.setSub('const')"); pg.evaluate("A.tab('detr')"); pg.wait_for_timeout(500)
+    check("Todavía no hay constancias" in pg.inner_text("#view"), "restaurar({}) vacía los datos de conciliación (prueba de la restauración)")
+    pg.evaluate("(b)=>Cruce.restaurar(b)", bk["cruce"]); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('detr')"); pg.wait_for_timeout(600)
+    check("2 constancias" in pg.inner_text("#view"), "restaurar(respaldo): vuelven las constancias")
     # RUC con dígito verificador incorrecto no crea empresa
     pg.evaluate("A.tab('emp')"); pg.wait_for_selector("#nRuc")
     pg.fill("#nRuc", "20603019340"); pg.fill("#nNom", "PRUEBA SAC"); pg.evaluate("A.crearEmp()"); pg.wait_for_timeout(300)
