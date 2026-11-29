@@ -60,6 +60,9 @@ with sync_playwright() as p:
     check("10/2026" in pg.inner_text("#view"), "las cargas persisten al recargar")
     pg.evaluate("A.tab('usr')"); pg.wait_for_selector("text=Acceso exclusivo")
     check("apagadas" in pg.inner_text("#view") and pg.locator("#usrMail").count() == 0, "Usuarios: pantalla apagada, sin formulario para crear usuarios")
+    pg.evaluate("A.tab('maest')"); pg.wait_for_selector("text=Tasas de detracción (SPOT)")
+    mt = pg.inner_text("#view")
+    check("Solo lectura" in mt and "Servicio de beneficio de minerales" in mt and pg.locator("#mt_n0").count() == 0, "Datos maestros: tasas visibles y sin edición para quien no es propietario")
     t = pg.evaluate("""()=>{const d=JSON.parse(JSON.stringify(DB));d.empresas['20111111111']={ruc:'20111111111',nombre:'NUEVA SAC',periodos:{},plan:[['1','x']]};
       const k=Object.keys(d.empresas)[0];d.empresas[k].plan=(d.empresas[k].plan||[]).concat([['9','z']]);return previewRespaldo(d,DB)}""")
     check("Se agregan (1)" in t and "NUEVA SAC" in t and "cuentas del plan" in t, "respaldo: la vista previa lista empresas nuevas y cambios")
