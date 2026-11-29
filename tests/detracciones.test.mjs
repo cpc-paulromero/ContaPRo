@@ -21,3 +21,10 @@ test('cruce compras: coincide, dif, sin registro', () => {
   r = D.cruzar('compras', cons, [mk(2000)], RUC, tasa); assert.equal(r.items[0].st, 'dif');
   r = D.cruzar('compras', cons, [], RUC, tasa); assert.equal(r.items[0].st, 'sinreg');
 });
+test('plazo: 5.º día hábil del mes siguiente', () => {
+  globalThis.window = globalThis; require('../js/maestros-semilla.js');
+  const M = require('../js/maestros.js');
+  assert.equal(D.plazo('202603', (a, m, n) => M.diaHabil(a, m, n)), '2026-04-09'); // 1-abr lun…, Jueves y Viernes Santo 2-3 abr
+  assert.equal(D.plazo('202612', (a, m, n) => M.diaHabil(a, m, n)).slice(0, 7), '2027-01');
+  assert.equal(D.plazo('', () => 'x'), '');
+});

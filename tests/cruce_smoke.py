@@ -76,6 +76,11 @@ with sync_playwright() as p:
     pg.click("#view button:text-is('Cruce con el registro')"); pg.wait_for_selector("text=Todos (2)")
     ct = pg.inner_text("#view")
     check("Coincide (1)" in ct and "Sin comprobante en el registro (1)" in ct, "Detracciones: cruce con el registro del ERP")
+    check("06/11/2026" in ct and "Fuera de plazo" not in ct, "Detracciones: plazo referencial = 5.º día hábil de noviembre (6/11/2026), depósito dentro de plazo")
+    pg.fill("#view table input", "pendiente de revisar"); pg.press("#view table input", "Tab"); pg.wait_for_timeout(300)
+    with pg.expect_download() as dl2: pg.click("text=Exportar a Excel")
+    import zipfile as _z; z2 = _z.ZipFile(dl2.value.path())
+    check(b"900001" in z2.read("xl/worksheets/sheet2.xml") and b"pendiente de revisar" in z2.read("xl/worksheets/sheet2.xml"), "Detracciones: Excel con detalle y nota")
     # RUC con dígito verificador incorrecto no crea empresa
     pg.evaluate("A.tab('emp')"); pg.wait_for_selector("#nRuc")
     pg.fill("#nRuc", "20603019340"); pg.fill("#nNom", "PRUEBA SAC"); pg.evaluate("A.crearEmp()"); pg.wait_for_timeout(300)

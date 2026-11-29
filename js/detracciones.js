@@ -59,10 +59,18 @@
     return o;
   };
 
+  /* plazo referencial del depósito del adquirente: 5.º día hábil del mes siguiente a la anotación en el Registro de Compras.
+     No considera la fecha de pago al proveedor, que puede adelantar el plazo. pc = período de anotación AAAAMM; hab(anio,mes,n) → ISO */
+  D.plazo = function (pc, hab) {
+    const m = /^(\d{4})(\d{2})$/.exec(String(pc || '')); if (!m) return '';
+    let a = +m[1], me = +m[2] + 1; if (me > 12) { me = 1; a++; }
+    return hab(a, me, 5) || '';
+  };
+
   /* ---------- cruce con el registro del ERP ---------- */
   const rec = (mod, x) => C.mkRec(mod, { tipo: x.tc, serie: x.s, numero: x.n, ndoc: x.rp });
   /* constancias: del lado `mod`; reg: filas normalizadas del ERP (Concil.mkRec); tasaDe(codigo) → % o null */
-  D.cruzar = function (mod, constancias, reg, ruc, tasaDe) {
+  D.cruzar = function (mod, constancias, reg, ruc, tasaDe, hab) {
     const mine = constancias.filter((r) => D.lado(r, ruc) === mod);
     const idx = new Map();
     reg.forEach((r) => { const k = C.keyOf(mod, r); (idx.get(k) || idx.set(k, []).get(k)).push(r); });
@@ -79,12 +87,13 @@
       else if (Math.abs(esp - r.m) > 1) { st = 'dif'; nota = `Se esperaba ${esp} (${t} % de ${Math.abs(g.total).toFixed(2)}) y se depositó ${r.m}.`; }
       const rc = String(g.detr || '').trim();
       if (st === 'ok' && /\d/.test(rc) && rc.replace(/^0+/, '') !== r.c.replace(/^0+/, '')) { st = 'constdif'; nota = `El registro anota la constancia ${rc} y SUNAT informa ${r.c}.`; }
-      items.push({ st, c: r, reg: g, esperado: esp, nota, sinConstRegistro: !/\d/.test(rc) });
+      const plazo = mod === 'compras' && hab ? D.plazo(g.pc, hab) : '';
+      items.push({ st, c: r, reg: g, esperado: esp, nota, plazo, tarde: !!plazo && r.fp > plazo, sinConstRegistro: !/\d/.test(rc) });
     });
     const cs = new Set(mine.map((r) => r.c.replace(/^0+/, '')));
     const conDetrSinConst = reg.filter((r) => /\d/.test(String(r.detr || '')) && !usadas.has(r) && !cs.has(String(r.detr).trim().replace(/^0+/, '')));
-    const cuenta = (s) => items.filter((x) => x.st === s).length;
-    return { items, conDetrSinConst, stats: { n: items.length, ok: cuenta('ok'), dif: cuenta('dif'), sinreg: cuenta('sinreg'), usd: cuenta('usd'), sintasa: cuenta('sintasa'), constdif: cuenta('constdif'), sinConstRegistro: items.filter((x) => x.reg && x.sinConstRegistro).length, conDetrSinConst: conDetrSinConst.length } };
+    const cuenta = (s) => items.filter((x) => x.st === s).length, cuenta2 = (f) => items.filter((x) => x[f]).length;
+    return { items, conDetrSinConst, stats: { n: items.length, ok: cuenta('ok'), dif: cuenta('dif'), sinreg: cuenta('sinreg'), usd: cuenta('usd'), sintasa: cuenta('sintasa'), constdif: cuenta('constdif'), tarde: cuenta2('tarde'), sinConstRegistro: items.filter((x) => x.reg && x.sinConstRegistro).length, conDetrSinConst: conDetrSinConst.length } };
   };
 
   if (typeof module !== 'undefined' && module.exports) { module.exports = D; return; }
@@ -102,6 +111,15 @@
   D.setLado = (l) => { S.lado = l; S.filtro = 'todos'; render(); };
   D.setMes = (m) => { S.mes = m; render(); };
   D.setFiltro = (f) => { S.filtro = f; render(); };
+
+  D.nota = async (c, v) => { await Cruce.almacen.nota('D|' + c, v); };
+  D.exportar = async () => {
+    const u = D._ult; if (!u) return toast('Abre primero el cruce.', 'err');
+    const { r, it, e } = u, nt = Cruce.almacen.notas(), s = r.stats;
+    const res = [['Cruce de detracciones (' + S.lado + ')'], ['Empresa', e.nombre + ' (' + e.ruc + ')'], [], ['Estado', 'Cantidad']].concat(Object.keys(ST).map((k) => [ST[k][0], s[k] || 0])).concat([['Fuera de plazo (referencial)', s.tarde || 0]]);
+    const det = [['Estado', 'Constancia', 'Tipo', 'Serie', 'Número', 'Contraparte', 'Fecha de pago', 'Tipo de bien', 'Depósito', 'Esperado', 'Plazo referencial', 'Fuera de plazo', 'Detalle', 'Nota']].concat(it.map((x) => [ST[x.st][0], x.c.c, x.c.tc, x.c.s, x.c.n, S.lado === 'compras' ? x.c.np : x.c.na, dmy(x.c.fp), x.c.tb, x.c.m, x.esperado == null ? '' : x.esperado, x.plazo ? dmy(x.plazo) : '', x.tarde ? 'Sí' : '', x.nota || '', nt['D|' + x.c.c] || '']));
+    download(await Cruce.almacen.xlsx([{ nombre: 'Resumen', filas: res }, { nombre: 'Detalle', filas: det }]), `Detracciones_${S.lado}_${e.ruc}.xlsx`);
+  };
 
   D.view = function () {
     const e = emp(); if (!e) return sinEmpresa();
@@ -145,13 +163,14 @@
     const cs = Cruce.almacen.cargas(S.lado, 'erp');
     if (!rows.length || !cs.length) return h + `<div class="msg m-warn">Necesitas constancias cargadas y el registro del ERP (PLE) cargado en <b>Conciliación SIRE → Fuentes</b>.</div></div>`;
     const reg = Concil.acumular(S.lado, cs.map((c) => ({ periodo: c.periodo, fileName: c.fileName, loadedAt: c.loadedAt, rows: c.rows })), e.ruc).rows;
-    const r = D.cruzar(S.lado, rows, reg, e.ruc, tasaDe), s = r.stats;
-    h += `<p class="small muted">Registro ERP acumulado de ${cs.length} período(s): ${reg.length} comprobantes. Importe esperado = tasa del bien × total del comprobante, redondeado al sol (tolerancia de 1 sol).</p>
-      <div class="row" style="gap:8px">` + [['todos', 'Todos (' + s.n + ')']].concat(Object.keys(ST).filter((k) => s[k]).map((k) => [k, ST[k][0] + ' (' + s[k] + ')'])).map(([k, l]) => `<button class="b ${S.filtro === k ? 'p' : ''}" onclick="Detr.setFiltro('${k}')">${E(l)}</button>`).join('') + `</div>`;
+    const r = D.cruzar(S.lado, rows, reg, e.ruc, tasaDe, root.Maestros ? Maestros.diaHabil : null), s = r.stats, nt = Cruce.almacen.notas();
+    h += `<p class="small muted">Registro ERP acumulado de ${cs.length} período(s): ${reg.length} comprobantes. Importe esperado = tasa del bien × total del comprobante, redondeado al sol (tolerancia de 1 sol). El plazo es referencial: 5.º día hábil del mes siguiente a la anotación en el registro (con feriados de Datos maestros); no considera la fecha de pago al proveedor, que puede adelantarlo.</p>
+      <div class="row" style="gap:8px">` + [['todos', 'Todos (' + s.n + ')']].concat(Object.keys(ST).filter((k) => s[k]).map((k) => [k, ST[k][0] + ' (' + s[k] + ')']).concat(s.tarde ? [['tarde', 'Fuera de plazo (' + s.tarde + ')']] : [])).map(([k, l]) => `<button class="b ${S.filtro === k ? 'p' : ''}" onclick="Detr.setFiltro('${k}')">${E(l)}</button>`).join('') + `</div>`;
     if (s.sinConstRegistro) h += `<div class="msg m-warn">${s.sinConstRegistro} comprobante(s) del registro tienen constancia en SUNAT pero no la tienen anotada en el campo de detracción del ERP.</div>`;
-    const it = r.items.filter((x) => S.filtro === 'todos' || x.st === S.filtro);
-    h += `<div class="scroll"><table><tr><th>Estado</th><th>Constancia</th><th>Comprobante</th><th>${S.lado === 'compras' ? 'Proveedor' : 'Adquirente'}</th><th>Fecha pago</th><th class="n">Depósito</th><th class="n">Esperado</th><th>Detalle</th></tr>` + it.slice(0, 400).map((x) => `<tr><td><span class="badge ${ST[x.st][1]}">${ST[x.st][0]}</span></td><td>${E(x.c.c)}</td><td>${E(x.c.tc)} ${E(x.c.s)}-${E(x.c.n)}</td><td>${E(S.lado === 'compras' ? x.c.np : x.c.na)}</td><td>${dmy(x.c.fp)}</td><td class="n">${n2(x.c.m)}</td><td class="n">${x.esperado == null ? '—' : n2(x.esperado)}</td><td class="small">${E(x.nota || '')}</td></tr>`).join('') + `</table></div>${it.length > 400 ? `<p class="small muted">Se muestran 400 de ${it.length}.</p>` : ''}`;
+    const it = r.items.filter((x) => S.filtro === 'todos' || x.st === S.filtro || (S.filtro === 'tarde' && x.tarde));
+    D._ult = { r, it, e };
+    h += `<div class="scroll"><table><tr><th>Estado</th><th>Constancia</th><th>Comprobante</th><th>${S.lado === 'compras' ? 'Proveedor' : 'Adquirente'}</th><th>Fecha pago</th><th class="n">Depósito</th><th class="n">Esperado</th><th>Plazo</th><th>Detalle</th><th>Nota</th></tr>` + it.slice(0, 400).map((x) => `<tr><td><span class="badge ${ST[x.st][1]}">${ST[x.st][0]}</span></td><td>${E(x.c.c)}</td><td>${E(x.c.tc)} ${E(x.c.s)}-${E(x.c.n)}</td><td>${E(S.lado === 'compras' ? x.c.np : x.c.na)}</td><td>${dmy(x.c.fp)}</td><td class="n">${n2(x.c.m)}</td><td class="n">${x.esperado == null ? '—' : n2(x.esperado)}</td><td>${x.plazo ? (x.tarde ? '<span class="badge b-warn">' + dmy(x.plazo) + ' · tarde</span>' : dmy(x.plazo)) : '—'}</td><td class="small">${E(x.nota || '')}</td><td><input value="${E(nt['D|' + x.c.c] || '')}" onchange="Detr.nota('${E(x.c.c)}',this.value)" style="min-width:160px"></td></tr>`).join('') + `</table></div>${it.length > 400 ? `<p class="small muted">Se muestran 400 de ${it.length}.</p>` : ''}`;
     if (r.conDetrSinConst.length) h += `<details><summary>Comprobantes del registro con constancia anotada que no está en el CSV (${r.conDetrSinConst.length})</summary><table>` + r.conDetrSinConst.slice(0, 100).map((g) => `<tr><td>${E(g.tipo)} ${E(g.serieRaw || g.serie)}-${E(g.numRaw || g.num)}</td><td>${E(g.nombre)}</td><td>${E(g.detr)}</td></tr>`).join('') + '</table></details>';
-    return h + '</div>';
+    return h + '<div style="margin-top:10px"><button class="b" onclick="Detr.exportar()">Exportar a Excel</button></div></div>';
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
