@@ -1178,6 +1178,7 @@ A.setEmp=r=>{DB.activa=r||null;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,
 A.crearEmp=()=>{
   const ruc=$('#nRuc').value.trim(),nom=$('#nNom').value.trim();
   if(!/^\d{11}$/.test(ruc))return toast('El RUC debe tener 11 dígitos.','err');
+  if(window.Concil&&ruc!==MOCK.ruc&&!Concil.validRUC(ruc))return toast('El RUC no es válido: el dígito verificador no coincide. Revísalo.','err');
   if(!nom)return toast('Escribe la razón social.','err');
   if(DB.empresas[ruc])return toast('Esa empresa ya existe.','err');
   DB.empresas[ruc]=ensureEmp({ruc,nombre:nom,plan:[],reglas:{},glosas:{},periodos:{},cfg:{cuentaTotal:'4212',condicion:'CON'}});

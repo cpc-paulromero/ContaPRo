@@ -76,5 +76,11 @@ with sync_playwright() as p:
     pg.click("#view button:text-is('Cruce con el registro')"); pg.wait_for_selector("text=Todos (2)")
     ct = pg.inner_text("#view")
     check("Coincide (1)" in ct and "Sin comprobante en el registro (1)" in ct, "Detracciones: cruce con el registro del ERP")
+    # RUC con dígito verificador incorrecto no crea empresa
+    pg.evaluate("A.tab('emp')"); pg.wait_for_selector("#nRuc")
+    pg.fill("#nRuc", "20603019340"); pg.fill("#nNom", "PRUEBA SAC"); pg.evaluate("A.crearEmp()"); pg.wait_for_timeout(300)
+    check(pg.evaluate("!DB.empresas['20603019340']"), "RUC con dígito verificador incorrecto: no se crea la empresa")
+    pg.fill("#nRuc", "20603019343"); pg.evaluate("A.crearEmp()"); pg.wait_for_timeout(300)
+    check(pg.evaluate("!!DB.empresas['20603019343']"), "RUC válido: se crea la empresa")
     check(not errores, "sin errores de JavaScript" + ("" if not errores else ": " + errores[0]))
 sys.exit(1 if fallos else 0)
