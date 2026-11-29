@@ -925,7 +925,7 @@ A.usarXml=id=>{
 };
 
 /* ================= datos de prueba (empresa ficticia) ================= */
-const MOCK={ruc:'20999999991',nombre:'EMPRESA DEMO S.A.C.'};
+const MOCK={ruc:'20999999991',nombre:'EMPRESA DEMO S.A.C.',anio:2026,mes:10};   // período de los datos ficticios (única fuente: etiquetas y carga lo usan)
 const MOCK_PLAN=[['10','EFECTIVO Y EQUIVALENTES DE EFECTIVO'],['1011','CAJA'],['40','TRIBUTOS POR PAGAR'],['4011','IGV'],['401111','IGV - CUENTA PROPIA'],['42','CUENTAS POR PAGAR COMERCIALES'],['4212','FACTURAS, BOLETAS Y OTROS COMPROBANTES POR PAGAR - EMITIDAS'],
   ['63','GASTOS DE SERVICIOS PRESTADOS POR TERCEROS'],['6314095','GASTOS DE ALIMENTACION - PERSONAL'],['6352095','ALQUILER DE EDIFICACIONES'],['6329095','SERVICIOS DE ASESORIA Y CONSULTORIA'],['6321095','SERVICIOS DE CONTRATISTAS'],['6380095','SERVICIOS DE MANTENIMIENTO Y REPARACION'],
   ['65','OTROS GASTOS DE GESTION'],['6560094','SUMINISTROS DIVERSOS'],['6599095','OTROS GASTOS DE GESTION - SERVICIOS'],['94','GASTOS ADMINISTRATIVOS'],['9411','GASTOS ADMINISTRATIVOS - DESTINO'],['79','CARGAS IMPUTABLES A CUENTAS DE COSTOS Y GASTOS'],['7911','CARGAS IMPUTABLES A CUENTAS DE COSTOS Y GASTOS - DESTINO']];
@@ -999,7 +999,7 @@ A.mockEmpresa=async()=>{
   }catch(err){console.error(err);toast(err.message,'err');}
 };
 function exigeDemo(){if(DB.activa!==MOCK.ruc){toast('Primero selecciona la empresa de prueba (RUC '+MOCK.ruc+') o créala con el paso 1.','err');return false;}return true;}
-A.mockCompras=async()=>{if(!exigeDemo())return;try{await cargarTipo('compras',[mockSire()],'sumar',2026,10);TAB='proc';render();}catch(err){console.error(err);toast(err.message,'err');}};
+A.mockCompras=async()=>{if(!exigeDemo())return;try{await cargarTipo('compras',[mockSire()],'sumar',MOCK.anio,MOCK.mes);TAB='proc';render();}catch(err){console.error(err);toast(err.message,'err');}};
 A.mockXml=async()=>{if(!exigeDemo())return;try{await procesarComprobantes(mockCpe());TAB='proc';render();toast('XML y PDF de prueba procesados.');}catch(err){console.error(err);toast(err.message,'err');}};
 
 /* ================= Padrón global de Sujetos Sin Capacidad Operativa (SSCO) — D. Leg. 1532 ================= */
@@ -1347,7 +1347,7 @@ A.impJson=async()=>{
   const f=$('#fJson').files[0];if(!f)return toast('Elige el archivo de respaldo (.json).','err');
   try{
     const d=JSON.parse(await f.text());if(!d||![1,2].includes(d.v)||!d.empresas||typeof d.empresas!=='object')throw new Error('Archivo de respaldo no válido');
-    if(!(await ask('Esto reemplazará TODOS los datos actuales de este navegador por los del respaldo. ¿Continuar?')))return;
+    if(!(await ask(window.previewRespaldo?previewRespaldo(d,DB):'Esto reemplazará TODOS los datos actuales de este navegador por los del respaldo. ¿Continuar?','Restaurar')))return;
     for(const r of Object.keys(d.empresas))ensureEmp(d.empresas[r]);
     await clearAll();dirtyP.clear();delP.clear();delE.clear();dirtyB.clear();
     DB={v:2,empresas:d.empresas,activa:(d.activa&&d.empresas[d.activa])?d.activa:(Object.keys(d.empresas)[0]||null),plantilla:d.plantilla||null,ssco:(d.ssco&&d.ssco.items)?Object.assign(blankSsco(),d.ssco):blankSsco()};
@@ -1362,14 +1362,14 @@ async function stgInfo(){
 }
 
 /* ================= vistas ================= */
-const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
+const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
 let RENDER_EMP;
 function render(){
   if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   $('#tabs').innerHTML=TABS.map(([k,l])=>{const ns=k==='ssco'?sscoComps().filter(c=>!c.sscoReinc).length:0;return `<button class="${TAB===k?'on':''}" ${ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${ns?' ('+ns+')':''}</button>`;}).join('');
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   if(TAB==='resp')stgInfo();
@@ -1380,8 +1380,8 @@ function vEmp(){
   let h=`<div class="card"><h2>Nueva empresa</h2><div class="row"><div><label>RUC (11 dígitos)</label><input id="nRuc" maxlength="11" style="width:150px"></div>
    <div><label>Razón social</label><input id="nNom" style="width:340px"></div><button class="b p" onclick="A.crearEmp()">Crear empresa</button></div>
    <p class="muted small">Cada empresa tiene su propio plan de cuentas, su diccionario de proveedores y glosas, y su histórico por ejercicio y mes.</p></div>`;
-  h+=`<div class="card"><h2>Probar con datos ficticios</h2><p class="muted small">Sigue los 3 pasos en orden. Todo es inventado (RUC ${MOCK.ruc}): un histórico PLE 8.1 + 5.1 de setiembre y un registro SIRE 080400 de octubre con errores a propósito (IGV al 15 %, cuadre roto, dólares, nota de crédito, comprobante de otro mes, proveedor nuevo), más XML y PDF (uno a otro RUC, uno a un DNI, uno sin registro). El paso 4 carga un padrón SSCO ficticio que incluye a uno de los proveedores de octubre (puedes hacerlo antes o después del paso 2).</p>
-   <div class="row"><button class="b p" onclick="A.mockEmpresa()">1. Crear empresa de prueba + histórico</button><button class="b" onclick="A.mockCompras()">2. Cargar compras de octubre (SIRE 080400)</button><button class="b" onclick="A.mockXml()">3. Cargar XML y PDF de prueba</button><button class="b" onclick="A.mockSsco()">4. Cargar padrón SSCO de prueba</button></div></div>`;
+  h+=`<div class="card"><h2>Probar con datos ficticios</h2><p class="muted small">Sigue los 3 pasos en orden. Todo es inventado (RUC ${MOCK.ruc}): un histórico PLE 8.1 + 5.1 de setiembre y un registro SIRE 080400 de ${MESES[MOCK.mes-1].toLowerCase()} con errores a propósito (IGV al 15 %, cuadre roto, dólares, nota de crédito, comprobante de otro mes, proveedor nuevo), más XML y PDF (uno a otro RUC, uno a un DNI, uno sin registro). El paso 4 carga un padrón SSCO ficticio que incluye a uno de los proveedores de ${MESES[MOCK.mes-1].toLowerCase()} (puedes hacerlo antes o después del paso 2).</p>
+   <div class="row"><button class="b p" onclick="A.mockEmpresa()">1. Crear empresa de prueba + histórico</button><button class="b" onclick="A.mockCompras()">2. Cargar compras de ${MESES[MOCK.mes-1].toLowerCase()} (SIRE 080400)</button><button class="b" onclick="A.mockXml()">3. Cargar XML y PDF de prueba</button><button class="b" onclick="A.mockSsco()">4. Cargar padrón SSCO de prueba</button></div></div>`;
   const rs=Object.keys(DB.empresas);
   h+=`<div class="card"><h2>Empresas (${rs.length})</h2>`;
   if(!rs.length)h+=`<p class="muted">Todavía no hay empresas.</p>`;
@@ -1593,6 +1593,10 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="config.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/sire-sync.js"></script>
+<script src="js/conciliacion-core.js"></script>
+<script src="js/conciliacion.js"></script>
+<script src="js/respaldo-preview.js"></script>
+<script src="js/usuarios.js"></script>
 <script src="js/acceso.js"></script>
 </body>
 </html>

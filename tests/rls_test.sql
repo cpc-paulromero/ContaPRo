@@ -5,7 +5,10 @@
 \set B '''bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'''
 \set C '''cccccccc-cccc-cccc-cccc-cccccccccccc'''
 
+-- El trigger lmi_bloquear_registro solo deja crear cuentas a correos autorizados.
+insert into public.lmi_acceso_permitido(email) values ('a@x.pe'),('b@x.pe'),('c@x.pe');
 insert into auth.users(id,email) values (:A,'a@x.pe'),(:B,'b@x.pe'),(:C,'c@x.pe');
+create temp table base_correos as select count(*)::int as n from public.lmi_acceso_permitido;
 
 create schema t;
 grant usage on schema t to anon, authenticated, service_role;
@@ -14,6 +17,9 @@ alter default privileges in schema t grant all on sequences to anon, authenticat
 set search_path = t, public;
 create table t.res(n serial, ok boolean, prueba text);
 
+create or replace function t.email_de(p_uid text) returns text language sql security definer as
+$$ select email from auth.users where id = nullif(p_uid,'')::uuid $$;
+
 -- helper: ejecuta SQL como un rol/usuario y espera éxito o un error concreto
 create or replace function t.espera_error(p_prueba text, p_rol text, p_uid text, p_sql text, p_patron text)
 returns void language plpgsql as $$
@@ -21,6 +27,7 @@ declare v_msg text;
 begin
   execute format('set local role %I', p_rol);
   perform set_config('request.jwt.claim.sub', coalesce(p_uid,''), true);
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(p_uid,''), 'email', t.email_de(p_uid))::text, true);
   begin
     execute p_sql;
     reset role;
@@ -37,6 +44,7 @@ declare v bigint;
 begin
   execute format('set local role %I', p_rol);
   perform set_config('request.jwt.claim.sub', coalesce(p_uid,''), true);
+  perform set_config('request.jwt.claims', json_build_object('sub', coalesce(p_uid,''), 'email', t.email_de(p_uid))::text, true);
   if p_esperado is null then execute p_sql; v := null;
   else execute 'select count(*) from (' || p_sql || ') q' into v; end if;
   reset role;
@@ -162,6 +170,72 @@ do $$ begin
   insert into res(ok,prueba) values ((select count(*) from public.lmi_datos)=0 and (select count(*) from public.lmi_tickets)=0 and (select count(*) from public.lmi_miembros)=0,
     'borrado en cascada: datos, tickets y miembros');
 end $$;
+
+
+-- ===== 10. Módulos nuevos: claves de lmi_datos, maestros globales y usuarios apagados =====
+-- (la empresa de A ya se borró en la sección 9; se crea otra)
+select t.espera_ok('A crea empresa nueva', 'authenticated', :A, $q$insert into public.lmi_empresas(ruc,razon_social) values ('20111111111','EMP NUEVA SAC')$q$);
+create temp table emp2 as select id from public.lmi_empresas limit 1;
+grant select on emp2 to authenticated;
+select t.espera_ok('claves nuevas aceptadas (cruce, opciones, notas, detracciones)', 'authenticated', :A,
+  $q$insert into public.lmi_datos(empresa_id,clave,valor) select id,k,'{"n":1}' from emp2,
+     (values ('cx|202610|compras.erp'),('cx|202610|compras.sire'),('cx|202610|ventas.erp'),('cx|202610|ventas.sire'),
+             ('cxo'),('nt'),('dc|2026'),('dtc'),('dtp|202610')) v(k)$q$);
+select t.espera_error('clave de cruce inválida rechazada (origen)', 'authenticated', :A,
+  $q$insert into public.lmi_datos(empresa_id,clave,valor) select id,'cx|202610|compras.otro','{}' from emp2$q$, 'check');
+select t.espera_error('clave de cruce inválida rechazada (período)', 'authenticated', :A,
+  $q$insert into public.lmi_datos(empresa_id,clave,valor) select id,'cx|2026|compras.erp','{}' from emp2$q$, 'check');
+select t.espera_ok('las claves viejas siguen valiendo', 'authenticated', :A,
+  $q$insert into public.lmi_datos(empresa_id,clave,valor) select id,k,'{}' from emp2, (values ('cfg'),('p|2026|10'),('b|2026|10')) v(k)$q$);
+select t.espera_error('un extraño no escribe en la empresa de A', 'authenticated', :C,
+  $q$insert into public.lmi_datos(empresa_id,clave,valor) select id,'cx|202610|ventas.erp','{}' from emp2$q$, 'row-level security');
+
+-- A es el propietario de la aplicación; B y C no.
+update public.lmi_acceso_permitido set es_propietario = (email = 'a@x.pe');
+select t.espera_ok('maestros: propietario guarda tasas', 'authenticated', :A,
+  $q$insert into public.lmi_maestros(clave,valor) values ('tasas','{"rows":[]}'),('fer|2026','[]')$q$);
+select t.espera_ok('maestros: cualquier usuario con acceso los lee', 'authenticated', :B, $q$select 1 from public.lmi_maestros$q$, 2);
+select t.espera_error('maestros: un no propietario no escribe', 'authenticated', :B,
+  $q$insert into public.lmi_maestros(clave,valor) values ('fer|2027','[]')$q$, 'row-level security');
+select t.espera_ok('maestros: un no propietario no modifica (0 filas)', 'authenticated', :B,
+  $q$update public.lmi_maestros set valor='{"x":1}'::jsonb where clave='tasas'$q$);
+do $$ begin
+  insert into t.res(ok,prueba) values ((select valor from public.lmi_maestros where clave='tasas') = '{"rows":[]}'::jsonb, 'maestros: el valor no cambió tras el intento de B');
+end $$;
+select t.espera_error('maestros: clave inválida rechazada', 'authenticated', :A,
+  $q$insert into public.lmi_maestros(clave,valor) values ('otra','{}')$q$, 'check');
+select t.espera_error('maestros: anónimo sin acceso', 'anon', null, $q$select 1 from public.lmi_maestros$q$, 'permission denied');
+
+-- Usuarios: apagado por defecto
+do $$ begin
+  insert into t.res(ok,prueba) values (not public.lmi_usuarios_habilitado(), 'usuarios: interruptor apagado por defecto');
+end $$;
+select t.espera_error('usuarios: con el interruptor apagado ni el propietario autoriza', 'authenticated', :A,
+  $q$select public.lmi_permitir_correo('nuevo@x.pe')$q$, 'desactivada');
+select t.espera_error('usuarios: un no propietario no autoriza', 'authenticated', :B,
+  $q$select public.lmi_permitir_correo('nuevo@x.pe')$q$, 'propietario');
+select t.espera_error('usuarios: un no propietario no ve la lista', 'authenticated', :B,
+  $q$select * from public.lmi_listar_correos()$q$, 'propietario');
+select t.espera_error('usuarios: la lista de correos no se lee directo', 'authenticated', :A,
+  $q$select * from public.lmi_acceso_permitido$q$, 'permission denied');
+do $$ begin
+  insert into t.res(ok,prueba) values ((select count(*) from public.lmi_acceso_permitido) = (select n from base_correos), 'usuarios: no se creó ningún correo nuevo [' || (select count(*) from public.lmi_acceso_permitido) || ']');
+end $$;
+-- Con el interruptor encendido (lo haría el propietario desde el panel) la función sí funciona.
+update public.lmi_ajustes set valor = 'true'::jsonb where clave = 'usuarios_habilitado';
+select t.espera_ok('usuarios: encendido, el propietario autoriza un correo', 'authenticated', :A, $q$select public.lmi_permitir_correo('Nuevo@X.pe ')$q$);
+select t.espera_error('usuarios: encendido, un no propietario sigue sin poder', 'authenticated', :B,
+  $q$select public.lmi_permitir_correo('otro@x.pe')$q$, 'propietario');
+do $$ begin
+  insert into t.res(ok,prueba) values (exists(select 1 from public.lmi_acceso_permitido where email='nuevo@x.pe'), 'usuarios: el correo se guardó en minúsculas y sin espacios');
+end $$;
+select t.espera_ok('usuarios: el propietario revoca ese correo', 'authenticated', :A, $q$select public.lmi_revocar_correo('nuevo@x.pe')$q$);
+select t.espera_ok('usuarios: revocar al propietario no hace nada', 'authenticated', :A, $q$select public.lmi_revocar_correo('a@x.pe')$q$);
+do $$ begin
+  insert into t.res(ok,prueba) values (exists(select 1 from public.lmi_acceso_permitido where email='a@x.pe' and es_propietario) and not exists(select 1 from public.lmi_acceso_permitido where email='nuevo@x.pe'),
+    'usuarios: el propietario sigue y el correo revocado ya no está');
+end $$;
+update public.lmi_ajustes set valor = 'false'::jsonb where clave = 'usuarios_habilitado';
 
 \echo
 select case when ok then '✔' else '✘' end || ' ' || prueba as resultado from res order by n;

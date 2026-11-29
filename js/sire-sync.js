@@ -29,6 +29,7 @@
   if (!st.anio) [st.anio, st.mes] = periodoPorDefecto();
 
   const cloudEmpDe = (ruc) => st.empresas.find((x) => x.ruc === ruc) || null;
+  SY.cloudEmp = cloudEmpDe;   // lo usa la pestaña Conciliación SIRE (mismo empresa_id)
   const cloudEmp = () => (DB && DB.activa ? cloudEmpDe(DB.activa) : null);
   const rolActual = () => { const c = cloudEmp(); return c ? (st.roles[c.id] || null) : null; };
   const puedeEditar = () => ['admin', 'editor'].includes(rolActual());

@@ -1,0 +1,67 @@
+"""Prueba de humo de la pestaña «Conciliación SIRE» (modo local, sin red).
+Ejecutar:  python3 tests/cruce_smoke.py
+Carga un PLE 8.1 (ERP) y un RCE (SIRE) con una coincidencia, una diferencia, un faltante en cada lado y un salto de correlativo;
+comprueba el cruce, las notas, el Excel y que la pestaña «Registro de Compras» (exportación a Contasis) sigue disponible."""
+import functools, http.server, socketserver, sys, threading, tempfile, os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+RUC = "20999999991"; PROV = "20100049181"
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT)); handler.log_message = lambda *a, **k: None
+httpd = socketserver.TCPServer(("127.0.0.1", 0), handler); PORT = httpd.server_address[1]
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+fallos = []
+def check(ok, msg):
+    print(("✔ " if ok else "✘ ") + msg)
+    if not ok: fallos.append(msg)
+
+def ple(num, base):
+    c = [""] * 42
+    c[0] = "20261000"; c[1] = f"CUO{num}"; c[2] = "M1"; c[3] = f"{int(num):02d}/10/2026"; c[5] = "01"; c[6] = "F001"; c[8] = str(num)
+    c[10] = "6"; c[11] = PROV; c[12] = "PROVEEDOR SAC"; c[13] = f"{base:.2f}"; c[14] = f"{base*0.18:.2f}"; c[23] = f"{base*1.18:.2f}"; c[24] = "PEN"; c[25] = "1.000"; c[41] = "1"
+    return "|".join(c)
+HDR = "RUC|Apellidos y Nombres o Razón social|Periodo|CAR SUNAT|Fecha de Emisión|Tipo CP/Doc.|Serie del CDP|Nro CP o Doc. Nro Inicial (Rango)|Tipo Doc Identidad|Nro Doc Identidad|Apellidos Nombres/ Razón Social|BI Gravado DG|IGV / IPM DG|Total CP|Moneda|Tipo de Cambio"
+def sire(num, base):
+    return "|".join([RUC, "EMPRESA DEMO", "202610", "", f"{int(num):02d}/10/2026", "01", "F001", str(num), "6", PROV, "PROVEEDOR SAC", f"{base:.2f}", f"{base*0.18:.2f}", f"{base*1.18:.2f}", "PEN", "1.000"])
+tmp = Path(tempfile.mkdtemp())
+erp = tmp / f"LE{RUC}202610000008010000001111.txt"
+erp.write_text("\n".join(ple(n, b) for n, b in [(1, 100), (2, 200), (3, 300), (6, 600)]) + "\n")   # 1 ok, 2 con diferencia, 3 solo ERP, salto 4-5
+sr = tmp / "sire.txt"
+sr.write_text("\n".join([HDR] + [sire(n, b) for n, b in [(1, 100), (2, 250), (7, 700)]]) + "\n")  # 7 solo SIRE
+
+with sync_playwright() as p:
+    pg = p.chromium.launch().new_context(viewport={"width": 1300, "height": 1400}, accept_downloads=True).new_page()
+    errores = []
+    pg.on("pageerror", lambda e: errores.append(str(e)))
+    pg.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body="window.SIRE_CONFIG={};"))
+    pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Cruce && typeof render==='function' && DB")
+    pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
+    check("Registro de Compras" in pg.inner_text("#tabs") and "Conciliación SIRE" in pg.inner_text("#tabs"), "la pestaña nueva convive con Registro de Compras (exportación a Contasis)")
+    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.set_input_files("#cx_compras_erp", str(erp)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
+    pg.wait_for_selector("text=4 comprobantes de 10/2026"); 
+    pg.set_input_files("#cx_compras_sire", str(sr)); pg.click("button[onclick=\"Cruce.cargar('compras','sire')\"]")
+    pg.wait_for_function("(document.body.innerText.match(/Quitar/g)||[]).length>=2")
+    check(True, "ERP (PLE) y SIRE cargados")
+    pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Con diferencias")
+    txt = pg.inner_text("#view")
+    check("Coincide (1)" in txt and "Con diferencias (1)" in txt and "Solo en ERP (2)" in txt and "Solo en SIRE (1)" in txt, "cruce: 1 coincide, 1 con diferencias, 2 solo ERP, 1 solo SIRE")
+    pg.fill("#view table input", "revisar con el proveedor"); pg.press("#view table input", "Tab"); pg.wait_for_timeout(300)
+    n = pg.evaluate("(async()=>{const d=await new Promise(r=>{const q=indexedDB.open('lmi_cruce');q.onsuccess=()=>r(q.result)});return await new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get('%s|nt');q.onsuccess=()=>r(q.result)})})()" % RUC)
+    check(bool(n) and "revisar con el proveedor" in list(n.values()), "la nota queda guardada por empresa")
+    with pg.expect_download() as dl: pg.click("text=Exportar a Excel")
+    path = dl.value.path(); import zipfile; z = zipfile.ZipFile(path)
+    check("xl/worksheets/sheet2.xml" in z.namelist() and b"PROVEEDOR SAC" in z.read("xl/worksheets/sheet2.xml"), "Excel con hojas Resumen y Detalle")
+    pg.click("#view button:text-is('Correlativos')"); pg.wait_for_selector("text=Tipo 01")
+    check("faltan 4" in pg.inner_text("#view"), "correlativos: detecta el salto 4–5 dentro del período")
+    pg.click("#view button:text-is('Acumulados')"); pg.wait_for_selector("text=comprobantes únicos")
+    pg.reload(); pg.wait_for_function("window.Cruce && DB"); pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    check("10/2026" in pg.inner_text("#view"), "las cargas persisten al recargar")
+    pg.evaluate("A.tab('usr')"); pg.wait_for_selector("text=Acceso exclusivo")
+    check("apagadas" in pg.inner_text("#view") and pg.locator("#usrMail").count() == 0, "Usuarios: pantalla apagada, sin formulario para crear usuarios")
+    t = pg.evaluate("""()=>{const d=JSON.parse(JSON.stringify(DB));d.empresas['20111111111']={ruc:'20111111111',nombre:'NUEVA SAC',periodos:{},plan:[['1','x']]};
+      const k=Object.keys(d.empresas)[0];d.empresas[k].plan=(d.empresas[k].plan||[]).concat([['9','z']]);return previewRespaldo(d,DB)}""")
+    check("Se agregan (1)" in t and "NUEVA SAC" in t and "cuentas del plan" in t, "respaldo: la vista previa lista empresas nuevas y cambios")
+    check(not errores, "sin errores de JavaScript" + ("" if not errores else ": " + errores[0]))
+sys.exit(1 if fallos else 0)
