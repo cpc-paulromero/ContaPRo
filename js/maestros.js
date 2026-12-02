@@ -10,6 +10,23 @@
   /* ---------- lógica pura ---------- */
   const p2 = (n) => (n < 10 ? '0' : '') + n;
   M.tasa = (codigo) => { const r = ((st.tasas || SEM().tasas).rows || []).find((x) => x.c === String(codigo).padStart(3, '0')); return r ? r.r : null; };
+  /* Mínimo de la operación para que aplique la detracción, por código de bien o servicio (R.S. 183-2004/SUNAT, verificado 12/2026):
+     Anexo 2 y Anexo 3: mayor a S/ 700; transporte de bienes por vía terrestre: mayor a S/ 400; Anexo 1: mayor a media UIT.
+     Sin mínimo aplicable: residuos (num. 6), oro gravado (num. 16) y oro/minerales metálicos exonerados (num. 21) del Anexo 2.
+     El numeral 19 del Anexo 2 también está exceptuado, pero su correspondencia con un código no está verificada. Un campo `min` de la fila manda sobre esta regla.
+     Devuelve { v: número | null, txt } — v = null cuando no hay monto fijo (Anexo 1, pasajeros, arroz, inmuebles) o el código no existe. */
+  const SIN_MIN = new Set(['010', '031', '036']);
+  M.minimo = (codigo) => {
+    const c = String(codigo).padStart(3, '0'), r = ((st.tasas || SEM().tasas).rows || []).find((x) => x.c === c);
+    if (!r) return { v: null, txt: 'Código sin tasa' };
+    if (r.min != null && r.min !== '') return { v: +r.min, txt: 'S/ ' + r.min };
+    if (SIN_MIN.has(c)) return { v: 0, txt: 'Sin mínimo' };
+    if (c === '027') return { v: 400, txt: 'Mayor a S/ 400' };
+    if (c === '026') return { v: null, txt: 'Por eje (no por porcentaje)' };
+    if (r.a === '1') return { v: null, txt: 'Mayor a ½ UIT' };
+    if (r.a === '2' || r.a === '3') return { v: 700, txt: 'Mayor a S/ 700' };
+    return { v: null, txt: 'Sin mínimo en S/' };
+  };
   const ferSet = (y) => new Set((((st.fer[y]) || (SEM().feriados[y] || {})).items || []).map((x) => x.d));
   M.esFeriado = (iso) => ferSet(String(iso).slice(0, 4)).has(iso);
   M.diaHabil = (anio, mes, n, feriados) => {   // n-ésimo día hábil (lun–vie, sin feriados) del mes; `feriados` (Set de ISO) opcional

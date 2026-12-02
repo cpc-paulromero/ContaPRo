@@ -28,3 +28,16 @@ test('plazo: 5.º día hábil del mes siguiente', () => {
   assert.equal(D.plazo('202612', (a, m, n) => M.diaHabil(a, m, n)).slice(0, 7), '2027-01');
   assert.equal(D.plazo('', () => 'x'), '');
 });
+test('cruce ampliado: sin obligación, duplicadas, USD y similares', () => {
+  const tasa = (c) => ({ '014': 10, '037': 12 }[c] ?? null), minDe = () => ({ v: 2000 });
+  const cons = D.parse(csv).rows;
+  const mk = (t, o) => C.mkRec('compras', Object.assign({ tipo: '01', serie: 'F001', numero: '10', ndoc: '20100000001', total: t, moneda: 'PEN', detr: '111' }, o || {}));
+  let r = D.cruzar('compras', cons, [mk(1770)], RUC, tasa, null, { minDe }); assert.equal(r.items[0].st, 'sinoblig');
+  r = D.cruzar('compras', cons, [mk(1772)], RUC, tasa, null, { tol: 0 }); assert.equal(r.items[0].st, 'ok'); // banda mínima ±0,51
+  r = D.cruzar('compras', cons, [mk(100, { moneda: 'USD' })], RUC, tasa); assert.equal(r.items[0].st, 'usd');
+  r = D.cruzar('compras', cons, [mk(100, { moneda: 'USD' })], RUC, tasa, null, { tcdef: 3.5 }); assert.equal(r.items[0].st, 'dif');
+  const dup = cons.concat([Object.assign({}, cons[0], { c: '999', m: 0 })]);
+  r = D.cruzar('compras', dup, [mk(1770)], RUC, tasa); assert.equal(r.items[0].dup, true); assert.equal(r.stats.dup, 1);
+  const g = mk(1770, { numero: '11', detr: '555' });
+  r = D.cruzar('compras', cons, [g], RUC, tasa); assert.equal(r.stats.sinreg, 1); assert.equal(r.pend.length, 1); assert.equal(r.similares.length, 1);
+});

@@ -114,7 +114,9 @@ def check(cond, msg):
 # ---------------------------------------------------------------- prueba
 with sync_playwright() as p:
     br = p.chromium.launch()
-    pg = br.new_context(viewport={"width": 1300, "height": 1400}).new_page()
+    ctx = br.new_context(viewport={"width": 1300, "height": 1400})
+    ctx.clock.install(time="2026-11-15T12:00:00")  # el período por defecto depende de la fecha
+    pg = ctx.new_page()
     errores = []
     pg.on("pageerror", lambda e: errores.append(str(e)))
     pg.on("console", lambda m: errores.append(m.text) if m.type == "error" and "ruta no simulada" not in m.text and "Failed to load resource" not in m.text else None)
