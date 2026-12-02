@@ -68,7 +68,7 @@
   Cr.traer = async () => {
     const e = emp(), c = e && cloudEmp(e.ruc); if (!c) return toast('Esta empresa aún no está en la nube.', 'err');
     try {
-      const f = await Cloud.select('lmi_datos', `select=clave,valor&empresa_id=eq.${c.id}&or=(clave.like.cx%7C*,clave.like.dc%7C*,clave.eq.cxo,clave.eq.nt)`) || [];
+      const f = await Cloud.select('lmi_datos', `select=clave,valor&empresa_id=eq.${c.id}&or=(clave.like.cx%7C*,clave.like.dc%7C*,clave.like.r4%7C*,clave.eq.dtc,clave.eq.cxo,clave.eq.nt)`) || [];
       for (const x of f) { const d = await abrir(); await new Promise((res) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(x.valor, e.ruc + '|' + x.clave); t.oncomplete = res; }); }
       S.cargados[e.ruc] = await leerLocal(e.ruc); toast(`Traídos de la nube: ${f.length} elemento(s).`); render();
     } catch (er) { toast(er.message, 'err'); }

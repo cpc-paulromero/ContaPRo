@@ -1364,14 +1364,14 @@ async function stgInfo(){
 }
 
 /* ================= vistas ================= */
-const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['detr','Detracciones'],['maest','Datos maestros'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
+const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['detr','Detracciones'],['r4','Renta 4.ª categoría'],['maest','Datos maestros'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
 let RENDER_EMP;
 function render(){
   if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   $('#tabs').innerHTML=TABS.map(([k,l])=>{const ns=k==='ssco'?sscoComps().filter(c=>!c.sscoReinc).length:0;return `<button class="${TAB===k?'on':''}" ${ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${ns?' ('+ns+')':''}</button>`;}).join('');
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   if(TAB==='resp')stgInfo();
@@ -1598,6 +1598,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/conciliacion-core.js"></script>
 <script src="js/conciliacion.js"></script>
 <script src="js/detracciones.js"></script>
+<script src="js/renta4.js"></script>
 <script src="js/respaldo-preview.js"></script>
 <script src="js/maestros-semilla.js"></script>
 <script src="js/maestros.js"></script>

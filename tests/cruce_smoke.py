@@ -94,6 +94,20 @@ with sync_playwright() as p:
     pg.set_input_files("#cx_compras_erp", str(xl)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
     pg.wait_for_function("document.body.innerText.includes('registro.xlsx')", timeout=8000)
     check("11/2026" in pg.inner_text("#view"), "ContaSis Excel: cabeceras alternativas reconocidas y período 11/2026 detectado")
+    # Renta de 4.ª categoría: TXT sintético; pago manual con sugerido; retención solo si bruto > 1,500
+    H4 = "Fecha de Emisión|Tipo de Comprobante|Número|Estado|Tipo Doc. Emisor|Nro. Doc. Emisor|Apellidos y Nombres|Tipo de Renta|Gratuito|Descripción|Observación|Moneda|Renta Bruta|Impuesto a la Renta|Renta Neta|Neto Pendiente de Pago|"
+    t4 = Path(tempfile.mkdtemp()) / "rhe.txt"
+    t4.write_text("\r\n".join([H4, "05/10/2026|RHE|E001-61|NO ANULADO|1|10100000001|PERSONA UNO|Trabajo|NO|Servicio|-|SOLES|2000.00|160.00|1840.00|0.00|", "10/10/2026|RHE|E001-62|NO ANULADO|1|10100000002|PERSONA DOS|Trabajo|NO|Asesoría|-|SOLES|1500.00|0.00|1500.00|1500.00|"]), encoding="utf-8")
+    pg.evaluate("A.tab('r4')"); pg.wait_for_selector("#r4F")
+    pg.set_input_files("#r4F", str(t4)); pg.click("button[onclick=\"Renta4.cargar()\"]"); pg.wait_for_selector("text=Retención del mes")
+    pg.evaluate("Renta4.setVista('todos')"); pg.wait_for_timeout(200)
+    check("Sugerido" in pg.inner_text("#view"), "Renta 4.ª: sugiere el pago que figura en el TXT")
+    pg.evaluate("Renta4.usarSugerido('10100000001|E001-61')"); pg.wait_for_timeout(500)
+    pg.evaluate("Renta4.pago('10100000001|E001-61','fp','2026-11-03')"); pg.wait_for_timeout(500)
+    pg.evaluate("Renta4.pago('10100000002|E001-62','fp','2026-11-04')"); pg.wait_for_timeout(500)
+    pg.evaluate("Renta4.setVista('pagados')"); pg.wait_for_timeout(200)
+    t = pg.inner_text("#view")
+    check("Retención del mes: S/ 160.00" in t and "Noviembre 2026" in t, "Renta 4.ª: retención 160.00 por el recibo de 2,000; el de 1,500 no retiene")
     # respaldo .json incluye conciliación y detracciones y se restaura
     pg.evaluate("A.tab('emp')"); pg.wait_for_timeout(300)
     with pg.expect_download() as dl3: pg.evaluate("A.expJson()")

@@ -146,8 +146,8 @@
   /* ---------- pestaña ---------- */
   const ST = { ok: ['Coincide', 'b-ok'], dif: ['Monto distinto', 'b-err'], sinreg: ['Sin comprobante en el registro', 'b-err'], usd: ['En dólares', 'b-warn'], sintasa: ['Sin tasa', 'b-warn'], constdif: ['Constancia distinta', 'b-warn'], sinoblig: ['Depósito sin obligación aparente', 'b-warn'] };
   const S = { sub: 'const', lado: 'compras', filtro: 'todos', mes: '' };
-  const cfgDtc = () => Object.assign({ tol: 1, tcdef: 0 }, ((root.Cruce.almacen.datos() || {}).cfg || {}).dtc || {});
-  D.setCfg = async (k, v) => { const d = root.Cruce.almacen.datos() || {}, c = Object.assign({}, d.cfg || {}); c.dtc = Object.assign(cfgDtc(), { [k]: parseFloat(v) || 0 }); await Cruce.almacen.escribir('cfg', c); render(); };
+  const cfgDtc = () => Object.assign({ tol: 1, tcdef: 0 }, (root.Cruce.almacen.datos() || {}).dtc || {});
+  D.setCfg = async (k, v) => { await Cruce.almacen.escribir('dtc', Object.assign(cfgDtc(), { [k]: parseFloat(v) || 0 })); render(); };
   const E = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n2 = (n) => (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = (s) => s.split('-').reverse().join('/');
