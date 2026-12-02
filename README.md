@@ -60,8 +60,7 @@ apuntando a la raíz del repositorio.
 3. En SUNAT Operaciones en Línea → *Empresas → Credenciales de API SUNAT* genera `client_id` y `client_secret`.
 4. Guarda **RUC, client_id, client_secret, usuario SOL y clave SOL** de esa empresa. Cada empresa tiene las suyas.
 5. Elige ejercicio y mes → **Sincronizar ahora** en *Compras (RCE)* y/o *Ventas (RVIE)*. Son independientes.
-6. Marca *Guardar automáticamente en la nube* para que plan de cuentas, reglas y períodos queden en Supabase.
-   En otro equipo: inicia sesión → **Traer a este navegador**.
+6. La sincronización con la nube es **automática** (viene activada): al iniciar sesión en cualquier dispositivo se traen las empresas y sus datos, y lo que cambias se sube solo. No hay que traer nada a mano.
 
 ## Cómo funciona la sincronización (asíncrona)
 
@@ -128,4 +127,4 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **`codTipoArchivoReporte` nulo**: se envía el texto `null`, como indica el manual.
 - **Formato del TXT**: se reutiliza el lector de la carga manual (RCE con/sin cabecera; RVIE ≥ 26 columnas). Si SUNAT cambia columnas, ajustar ahí.
 - **Vault**: la migración usa `vault.create_secret` / `vault.update_secret` / `vault.decrypted_secrets` (API estándar de Supabase); se probó contra un stub, no contra Vault real.
-- **Datos por empresa**: se sincronizan configuración y períodos/bases; el padrón SSCO y la plantilla global (`meta`) siguen locales. Borrar una empresa en el navegador **no** la borra en la nube.
+- **Datos por empresa**: se sincronizan configuración, períodos/bases, conciliación, detracciones y renta de 4.ª; el padrón SSCO y la plantilla global (`meta`) siguen locales. Cada navegador guarda su copia (rápida y usable sin conexión) y la nube es el punto común; al sincronizar gana el dato más reciente según la última sincronización de ese navegador. Borrar una empresa en el navegador la borra también en la nube (si no, volvería a aparecer).
