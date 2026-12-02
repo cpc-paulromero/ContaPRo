@@ -75,7 +75,7 @@ with sync_playwright() as p:
     check("35.00" in pg.inner_text("#view"), "Detracciones: constancias cargadas y totalizadas por tipo de bien")
     pg.click("#view button:text-is('Cruce con el registro')"); pg.wait_for_selector("text=Todos (2)")
     ct = pg.inner_text("#view")
-    check("Coincide (1)" in ct and "Sin comprobante en el registro (1)" in ct, "Detracciones: cruce con el registro del ERP")
+    check("Depósito sin obligación aparente (1)" in ct and "Sin comprobante en el registro (1)" in ct, "Detracciones: el comprobante de 118 (menor al mínimo de S/ 700) se marca sin obligación aparente; la otra constancia queda sin registro")
     check("06/11/2026" in ct and "Fuera de plazo" not in ct, "Detracciones: plazo referencial = 5.º día hábil de noviembre (6/11/2026), depósito dentro de plazo")
     pg.fill("#view table input", "pendiente de revisar"); pg.press("#view table input", "Tab"); pg.wait_for_timeout(300)
     with pg.expect_download() as dl2: pg.click("text=Exportar a Excel")

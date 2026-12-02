@@ -87,6 +87,16 @@
   const cargas = (mod, orig) => { const d = datos() || {}, out = []; Object.keys(d).forEach((k) => { const m = /^cx\|(\d{6})\|(compras|ventas)\.(erp|sire)$/.exec(k); if (m && m[2] === mod && m[3] === orig) out.push({ periodo: m[1], clave: k, fileName: d[k].fileName, loadedAt: d[k].loadedAt, rows: d[k].rows }); }); return out.sort((a, b) => a.periodo < b.periodo ? -1 : 1); };
   const periodos = (mod) => { const s = new Set(); ['erp', 'sire'].forEach((o) => cargas(mod, o).forEach((c) => s.add(c.periodo))); return [...s].sort().reverse(); };
   /* almacén compartido con otros módulos (p. ej. Detracciones): mismo IndexedDB y mismo espejo en lmi_datos */
+  /* sincronización automática (la usa SireSync): lectura y escritura locales SIN espejo, para no devolver a la nube lo recién traído */
+  Cr.nube = {
+    local: (ruc) => leerLocal(ruc),
+    poner: async (ruc, clave, valor) => {
+      const d = await abrir(), s = d.transaction('kv', 'readwrite');
+      await new Promise((res, rej) => { s.objectStore('kv').put(valor, ruc + '|' + clave); s.oncomplete = res; s.onerror = s.onabort = () => rej(s.error); });
+      if (S.cargados[ruc]) S.cargados[ruc][clave] = valor;
+    },
+    clave: /^(cx\|\d{6}\|(compras|ventas)\.(erp|sire)|dc\|\d{4}|r4\|\d{4}|dtc|cxo|nt)$/,
+  };
   Cr.almacen = { asegurar: () => ensure(), datos: () => datos(), escribir: (clave, valor) => escribir(emp().ruc, clave, valor), cargas, periodos, xlsx: (h) => xlsx(h), notas: () => notas(), nota: (k, v) => Cr.nota(k, v) };
   const opciones = () => Object.assign({}, OPT0, (datos() || {}).cxo || {});
   const notas = () => (datos() || {}).nt || {};

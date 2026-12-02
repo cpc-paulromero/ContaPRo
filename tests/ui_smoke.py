@@ -21,7 +21,7 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
 # ---------------------------------------------------------------- estado del "backend"
 S = dict(empresas=[], tickets=[], configurado=False, creds_rpc=[], datos_posts=[], datos_dels=[],
-         fn_calls=[], estado_calls={}, zips={}, otras_requests=[])
+         fn_calls=[], estado_calls={}, zips={}, otras_requests=[], datos={})
 USER = {"id": "11111111-1111-1111-1111-111111111111", "email": "contador@ejemplo.pe"}
 
 
@@ -53,12 +53,23 @@ def on_supabase(route, request):
         return jr(route, list(reversed(S["tickets"])))
     if path == "/rest/v1/lmi_datos":
         if request.method == "POST":
-            S["datos_posts"].extend(body if isinstance(body, list) else [body])
+            filas = body if isinstance(body, list) else [body]
+            S["datos_posts"].extend(filas)
+            S["_t"] = S.get("_t", 0) + 1
+            for f in filas:
+                S["datos"][(f["empresa_id"], f["clave"])] = dict(clave=f["clave"], valor=f["valor"], updated_at="2026-11-15T12:%02d:00+00:00" % min(59, S["_t"]))
             return route.fulfill(status=201, body="", headers={"access-control-allow-origin": "*"})
         if request.method == "DELETE":
             S["datos_dels"].append(url)
             return route.fulfill(status=204, body="", headers={"access-control-allow-origin": "*"})
-        return jr(route, [])
+        from urllib.parse import urlparse, parse_qs
+        q = parse_qs(urlparse(url).query); eid = (q.get("empresa_id") or [""])[0].replace("eq.", "")
+        filas = [v for (e, k), v in S["datos"].items() if e == eid]
+        if q.get("clave"):
+            ks = [x.strip('"') for x in q["clave"][0][4:-1].split(",")]; filas = [v for v in filas if v["clave"] in ks]
+        if q.get("order"): filas = sorted(filas, key=lambda v: v["updated_at"], reverse=True)[:1]
+        cols = q.get("select", ["*"])[0].split(",")
+        return jr(route, [{c: v[c] for c in cols} for v in filas])
     if path == "/rest/v1/rpc/lmi_credenciales_estado":
         return jr(route, [dict(configurado=S["configurado"], ruc=RUC if S["configurado"] else None,
                                client_id="cid-1" if S["configurado"] else None, usuario_sol="MODDATOS" if S["configurado"] else None,
@@ -147,11 +158,10 @@ with sync_playwright() as p:
     pg.wait_for_selector("#gate", state="detached")
     check(pg.is_visible("header"), "con sesión: la app se muestra completa")
     pg.evaluate("A.tab('sire')")
-    pg.wait_for_selector("text=Registrar esta empresa en la nube")
-    check(True, "login correcto y se ofrece registrar la empresa")
-
-    pg.click("text=Registrar esta empresa en la nube")
-    pg.wait_for_selector("text=Credenciales API SUNAT de EMPRESA DEMO")
+    pg.evaluate("A.tab('sire')")
+    pg.wait_for_function("document.body.innerText.includes('Credenciales API SUNAT de EMPRESA DEMO')", timeout=15000)
+    check(True, "login correcto: la empresa local se registra sola en la nube")
+    pg.wait_for_timeout(1500)
     check(len(S["empresas"]) == 1 and S["empresas"][0]["ruc"] == RUC, "empresa registrada en la nube con su RUC")
     check(pg.is_disabled("button:has-text('Sincronizar ahora') >> nth=0"), "sin credenciales no se puede sincronizar")
 
@@ -202,6 +212,21 @@ with sync_playwright() as p:
     pg.evaluate("Cloud.logout()")
     pg.wait_for_selector("#gate")
     check(pg.is_visible("#gate") and not pg.is_visible("header"), "al cerrar sesión vuelve la pantalla de acceso")
+
+    # --- segundo dispositivo: navegador vacío, mismo usuario; debe ver las empresas y los datos sin hacer nada
+    ctx2 = br.new_context(viewport={"width": 390, "height": 800}); ctx2.clock.install(time="2026-11-15T12:00:00")
+    p2 = ctx2.new_page()
+    p2.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body=f'window.SIRE_CONFIG={{SUPABASE_URL:"{SB}",SUPABASE_ANON_KEY:"anon-key"}};'))
+    p2.route(re.compile(r"^https://mock\.supabase\.co/.*"), on_supabase)
+    p2.goto(f"http://127.0.0.1:{PORT}/index.html")
+    p2.wait_for_function("window.SireSync && typeof render==='function' && DB")
+    check(p2.evaluate("Object.keys(DB.empresas).length") == 0, "dispositivo 2: arranca sin datos locales")
+    p2.fill("#g_mail", "contador@ejemplo.pe"); p2.fill("#g_pw", "clave-web-123"); p2.click("#g_ok")
+    p2.wait_for_function(f"DB.empresas['{RUC}'] && DB.empresas['{RUC}'].bases && DB.empresas['{RUC}'].bases[2026] && DB.empresas['{RUC}'].bases[2026][10]", timeout=20000)
+    check(p2.evaluate(f"DB.empresas['{RUC}'].bases[2026][10].compras.length") == n_comp and p2.evaluate(f"DB.activa") == RUC, "dispositivo 2: la empresa y sus compras aparecen solas tras iniciar sesión")
+    p2.wait_for_timeout(1500)
+    check(p2.evaluate("document.body.innerText").count("EMPRESA DEMO") >= 1, "dispositivo 2: la empresa se ve en pantalla")
+    ctx2.close()
 
     check(not S["otras_requests"], f"sin peticiones no previstas: {S['otras_requests']}")
     check(not errores, f"sin errores en consola: {errores}")

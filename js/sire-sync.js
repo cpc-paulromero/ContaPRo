@@ -11,7 +11,8 @@
     cred: null, tickets: [], busy: { compras: false, ventas: false }, log: { compras: [], ventas: [] },
     anio: null, mes: null, auto: false, lastCfg: {}, aplicando: false, stat: '',
   };
-  try { st.auto = localStorage.getItem(LS_AUTO) === '1'; } catch (e) { /* sin almacenamiento */ }
+  st.auto = true;   // por defecto la nube es la fuente común entre dispositivos; solo se apaga si se desmarca a propósito
+try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin almacenamiento */ }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const LIBROS = { compras: 'Registro de Compras (RCE)', ventas: 'Registro de Ventas (RVIE)' };
@@ -141,7 +142,7 @@
     } else {
       h += `<p class="small">Registrada · tu rol: <span class="badge b-ok">${esc(rolActual() || '—')}</span></p>
         <label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px"><input type="checkbox" ${st.auto ? 'checked' : ''} ${puedeEditar() ? '' : 'disabled'} onchange="SireSync.setAuto(this.checked)">
-        Guardar automáticamente en la nube lo que proceso en esta empresa (plan de cuentas, reglas, períodos)</label>
+        Sincronizar automáticamente con la nube (empresas, plan de cuentas, reglas, períodos, conciliación, detracciones y renta 4.ª) para verlas desde cualquier dispositivo${st.ultimaSync ? ' · última sincronización ' + st.ultimaSync : ''}</label>
         <div class="row" style="margin-top:8px"><button class="b" ${puedeEditar() ? '' : 'disabled'} onclick="SireSync.subirTodo()">Subir todo ahora</button>
         <button class="b" onclick="SireSync.traer('${e.ruc}')">Traer de la nube (reemplaza lo local)</button></div>`;
     }
@@ -177,7 +178,7 @@
 
   /* ---------------- sesión ---------------- */
   SY.entrar = async () => {
-    try { await Cloud.login(el('sy_mail').value.trim(), el('sy_pw').value); st.cargado = false; st.err = ''; toast('Sesión iniciada.'); }
+    try { await Cloud.login(el('sy_mail').value.trim(), el('sy_pw').value); st.cargado = false; st.err = ''; toast('Sesión iniciada.'); setTimeout(() => SY.sincronizar(true), 0); }
     catch (e) { st.err = e.message; }
     render();
   };
@@ -191,7 +192,7 @@
   SY.salir = () => { Cloud.logout(); st.cargado = false; st.empresas = []; st.cred = null; st.tickets = []; pintarEstado(); render(); };
   SY.recargar = () => { st.cargado = false; refrescar(); };
   SY.setPeriodo = () => { st.anio = +el('sy_anio').value; st.mes = +el('sy_mes').value; render(); };
-  SY.setAuto = (v) => { st.auto = !!v; try { localStorage.setItem(LS_AUTO, v ? '1' : '0'); } catch (e) { /* ok */ } if (v) SY.subirTodo(); };
+  SY.setAuto = (v) => { st.auto = !!v; try { localStorage.setItem(LS_AUTO, v ? '1' : '0'); } catch (e) { /* ok */ } if (v) SY.sincronizar(true); };
 
   /* ---------------- empresa y credenciales ---------------- */
   SY.registrarEmpresa = async () => {
@@ -324,6 +325,7 @@
       for (const k of dirtyB) { const [r, a, m] = k.split('|'); if (cloudEmpDe(r)) encolar(r, `b|${a}|${m}`); }
       for (const k of delP) { const [r, a, m] = k.split('|'); if (cloudEmpDe(r)) encolar(r, `p|${a}|${m}`); }
       for (const r of Object.keys(DB.empresas)) if (cloudEmpDe(r)) encolar(r, 'cfg');
+      if (Object.keys(DB.empresas).some((r) => !cloudEmpDe(r))) setTimeout(() => SY.sincronizar(), 400);   // empresa nueva: registrarla y subirla
       clearTimeout(timer); timer = setTimeout(flush, 2000); pintarEstado('guardando…');
     } catch (e) { console.error(e); }
   };
@@ -388,11 +390,144 @@
     } catch (err) { st.aplicando = false; toast(err.message, 'err'); }
   };
 
+
+  /* ---------------- sincronización automática entre dispositivos ----------------
+     Cada dispositivo guarda en su navegador (rápido, funciona sin conexión) y la nube es el punto común.
+     Al iniciar sesión, al volver a la pestaña y cuando se crea una empresa:
+       · empresas de la nube que no están aquí → se traen;  · empresas de aquí que no están en la nube → se registran y suben;
+       · mismo dato en ambos lados → gana el más reciente según la última sincronización de ESTE navegador; si este navegador
+         nunca sincronizó esa empresa, gana lo local (se sube) y solo se traen los datos que aquí no existen. */
+  const LS_SYNC = 'lmi_sync_';
+  const ultima = (ruc) => { try { return localStorage.getItem(LS_SYNC + ruc) || ''; } catch (e) { return ''; } };
+  const fijarUltima = (ruc, v) => { try { localStorage.setItem(LS_SYNC + ruc, v); } catch (e) { /* ok */ } };
+  const KEY_DB = /^(cfg|[pb]\|\d{4}\|\d{1,2})$/;
+  const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let sincronizando = null, ultimoVistazo = 0;
+  st.ultimaSync = '';
+  function valorLocalDB(e, clave) {
+    if (clave === 'cfg') { const { periodos, bases, ...rest } = e; return rest; }
+    const [t, a, m] = clave.split('|'); const v = ((t === 'p' ? e.periodos : e.bases) || {})[a]; return v ? v[m] : undefined;
+  }
+  function claveLocalDB(e) {
+    const o = ['cfg']; for (const a of Object.keys(e.periodos || {})) for (const m of Object.keys(e.periodos[a])) o.push(`p|${a}|${m}`);
+    for (const a of Object.keys(e.bases || {})) for (const m of Object.keys(e.bases[a])) o.push(`b|${a}|${m}`); return o;
+  }
+  function aplicarDB(c, e, clave, valor) {
+    if (clave === 'cfg') { const { periodos, bases } = e; Object.assign(e, valor, { periodos, bases }); ensureEmp(e); e.ruc = c.ruc; if (!e.nombre) e.nombre = c.razon_social; st.lastCfg[c.ruc] = JSON.stringify((({ periodos: _p, bases: _b, ...r }) => r)(e)); return; }
+    const [t, a, m] = clave.split('|'), dst = t === 'p' ? e.periodos : e.bases;
+    (dst[a] = dst[a] || {})[m] = valor; (t === 'p' ? dirtyP : dirtyB).add(pk(c.ruc, a, m));
+  }
+  async function traerValores(c, claves) {
+    const out = {};
+    for (let i = 0; i < claves.length; i += 20) {
+      const lote = claves.slice(i, i + 20).map((k) => '"' + k + '"').join(',');
+      const f = await Cloud.select('lmi_datos', `select=clave,valor&empresa_id=eq.${c.id}&clave=in.(${encodeURIComponent(lote)})`) || [];
+      f.forEach((x) => { out[x.clave] = x.valor; });
+    }
+    return out;
+  }
+  async function sincEmpresa(c) {
+    const ruc = c.ruc, rol = st.roles[c.id], edita = rol === 'admin' || rol === 'editor';
+    const meta = await Cloud.select('lmi_datos', `select=clave,updated_at&empresa_id=eq.${c.id}&limit=5000`) || [];
+    const nube = new Map(meta.map((x) => [x.clave, x.updated_at])), ult = ultima(ruc);
+    let e = DB.empresas[ruc], cambioDB = false;
+    const cruLocal = window.Cruce && Cruce.nube ? await Cruce.nube.local(ruc) : {};
+    const subir = [], traer = [];
+    // — datos de la app principal (cfg, períodos, bases) —
+    const clavesDB = e ? claveLocalDB(e) : [];
+    for (const k of nube.keys()) {
+      if (!KEY_DB.test(k) || pend.has(ruc + '|' + k)) continue;
+      const loc = e ? valorLocalDB(e, k) : undefined;
+      if (loc === undefined || (ult && nube.get(k) > ult)) traer.push({ k, tipo: 'db' });
+      else if (!ult && edita) traer.push({ k, tipo: 'db', cmp: true });   // sin sincronización previa: solo comparar
+    }
+    for (const k of clavesDB) if (!nube.has(k) && edita && !(k === 'cfg' && !e)) subir.push({ k, tipo: 'db' });
+    // — conciliación, detracciones, renta 4.ª (almacén de Conciliación) —
+    if (window.Cruce && Cruce.nube) {
+      for (const k of nube.keys()) {
+        if (!Cruce.nube.clave.test(k)) continue;
+        if (!(k in cruLocal) || (ult && nube.get(k) > ult)) traer.push({ k, tipo: 'cr' });
+        else if (!ult && edita) traer.push({ k, tipo: 'cr', cmp: true });
+      }
+      for (const k of Object.keys(cruLocal)) if (Cruce.nube.clave.test(k) && !nube.has(k) && edita) subir.push({ k, tipo: 'cr' });
+    }
+    const vals = await traerValores(c, traer.map((x) => x.k));
+    let trajo = 0;
+    st.aplicando = true;
+    try {
+      for (const x of traer) {
+        if (!(x.k in vals)) continue;
+        if (x.tipo === 'db') {
+          if (!e) e = DB.empresas[ruc] = ensureEmp({ ruc, nombre: c.razon_social, plan: [], reglas: {}, glosas: {}, periodos: {}, bases: {} });
+          const loc = valorLocalDB(e, x.k);
+          if (igual(loc, vals[x.k])) continue;
+          if (x.cmp && loc !== undefined) { if (edita) subir.push({ k: x.k, tipo: 'db' }); continue; }   // primera vez: manda lo local
+          aplicarDB(c, e, x.k, vals[x.k]); cambioDB = true; trajo++;
+        } else {
+          if (igual(cruLocal[x.k], vals[x.k])) continue;
+          if (x.cmp && x.k in cruLocal) { if (edita) subir.push({ k: x.k, tipo: 'cr' }); continue; }
+          await Cruce.nube.poner(ruc, x.k, vals[x.k]); trajo++;
+        }
+      }
+      if (cambioDB) { if (!DB.activa) DB.activa = ruc; save(); }
+    } finally { st.aplicando = false; }
+    // — subir lo que solo existe aquí o difiere y manda lo local —
+    let subio = 0;
+    if (subir.length && edita) {
+      const puts = [];
+      for (const x of subir) {
+        const v = x.tipo === 'db' ? valorLocalDB(e, x.k) : cruLocal[x.k];
+        if (v !== undefined) puts.push({ empresa_id: c.id, clave: x.k, valor: v });
+      }
+      let lote = [], peso = 0;
+      const envia = async () => { if (lote.length) { await Cloud.insert('lmi_datos', lote, { upsert: true, onConflict: 'empresa_id,clave' }); lote = []; peso = 0; } };
+      for (const r of puts) { const w = JSON.stringify(r.valor).length; if (peso + w > 1.5e6) await envia(); lote.push(r); peso += w; subio++; }
+      await envia();
+    }
+    // la marca de «última sincronización» es la hora del servidor del dato más reciente
+    const m2 = await Cloud.select('lmi_datos', `select=updated_at&empresa_id=eq.${c.id}&order=updated_at.desc&limit=1`) || [];
+    fijarUltima(ruc, (m2[0] && m2[0].updated_at) || new Date().toISOString());
+    return { trajo, subio, cambioDB };
+  }
+  SY.sincronizar = function (forzar) {
+    if (!Cloud.enabled || !Cloud.logged || !st.auto) return Promise.resolve();
+    if (sincronizando) return sincronizando;
+    sincronizando = (async () => {
+      pintarEstado('sincronizando…'); let tr = 0, su = 0, hubo = false, creadas = false;
+      try {
+        if (!st.cargado || forzar) await refrescar(false);
+        if (!st.cargado) return;
+        for (const ruc of Object.keys(DB.empresas)) {
+          if (cloudEmpDe(ruc)) continue;
+          try { await Cloud.insert('lmi_empresas', { ruc, razon_social: DB.empresas[ruc].nombre }); creadas = true; }
+          catch (e) { if (!/duplicate|unique/i.test(e.message)) throw e; }
+        }
+        if (creadas) await refrescar(false);
+        for (const c of st.empresas) { const r = await sincEmpresa(c); tr += r.trajo; su += r.subio; if (r.cambioDB) hubo = true; }
+        st.ultimaSync = new Date().toLocaleTimeString('es-PE'); st.stat = '';
+        pintarEstado('sincronizado ' + st.ultimaSync);
+        if (tr) toast(`Sincronizado: ${tr} elemento(s) traído(s) de la nube${su ? ` y ${su} subido(s)` : ''}.`);
+        if (hubo || tr) { try { P = null; } catch (e) { /* ok */ } render(); } else if (creadas || TAB === 'sire') render();
+      } catch (e) { console.error(e); st.stat = ''; pintarEstado('error de sincronización'); toast('No se pudo sincronizar con la nube: ' + e.message, 'err'); }
+    })().finally(() => { sincronizando = null; });
+    return sincronizando;
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - ultimoVistazo > 45000) { ultimoVistazo = Date.now(); SY.sincronizar(true); }
+  });
+  /* al borrar una empresa localmente, se borra también en la nube; si no, la sincronización la traería de vuelta */
+  SY.borrarEmpresa = async (ruc) => {
+    const c = cloudEmpDe(ruc); if (!c || !Cloud.logged) return;
+    try { await Cloud.borrar('lmi_empresas', `id=eq.${c.id}`); st.empresas = st.empresas.filter((x) => x.id !== c.id); try { localStorage.removeItem(LS_SYNC + ruc); } catch (e) { /* ok */ } }
+    catch (e) { toast('La empresa se borró aquí, pero no en la nube: ' + e.message + '. Volverá a aparecer al sincronizar; bórrala desde un usuario administrador.', 'err'); }
+  };
+
   /* ---------------- arranque ---------------- */
   SY.init = function () {
     Cloud.on(() => { pintarEstado(); });
     pintarEstado();
-    if (Cloud.enabled && Cloud.logged) refrescar(false).then(() => { if (TAB === 'sire') render(); });
+    if (Cloud.enabled && Cloud.logged) refrescar(false).then(() => { if (TAB === 'sire') render(); return SY.sincronizar(); });
+    Cloud.on(() => { if (Cloud.logged && !st.cargado && !st.cargando) refrescar(false).then(() => SY.sincronizar()); });
   };
   SY.estado = st;   // para depuración/pruebas
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', SY.init); else SY.init();

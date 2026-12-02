@@ -58,6 +58,59 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #toast div{padding:10px 14px;border-radius:8px;color:#fff;background:var(--pri);border-left:4px solid var(--gold);box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:440px}
 #toast div.err{background:var(--err)}
 code{background:#eef1f6;padding:1px 5px;border-radius:4px}
+/* ===== diseño responsivo (celular y tableta) ===== */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+html{-webkit-text-size-adjust:100%}
+img,svg,canvas{max-width:100%}
+@media (max-width:900px){
+  main{padding:14px 14px 70px}
+  nav{padding:8px 14px 0}
+}
+@media (max-width:640px){
+  body{font-size:15px}
+  header{padding:8px 12px;gap:8px}
+  header img{width:38px;height:38px}
+  header .marca{flex:1 1 0;min-width:0}
+  header .marca small{font-size:9.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header h1{font-size:14px;line-height:1.2}
+  header #cloudStat{order:3;flex:1 1 100%;text-align:left;white-space:normal;padding:6px 10px;min-height:36px}
+  header .emp{order:4;flex:1 1 100%;margin-left:0}
+  header .emp span{display:none}
+  header select{flex:1;min-width:0;width:100%;max-width:none;min-height:40px;font-size:16px}
+  header .emp{min-width:0}
+  /* menú: una sola fila deslizable con el dedo */
+  nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:2px;padding:6px 8px 0;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav button{flex:0 0 auto;white-space:nowrap;padding:11px 13px;font-size:14px;min-height:44px}
+  main{padding:10px 10px 80px}
+  .card{padding:12px;border-radius:8px;margin-bottom:12px}
+  /* formularios en columna; campos a todo el ancho (16 px evita el zoom automático de iOS) */
+  .row{gap:10px}
+  .row>div,.row>label{flex:1 1 100%;min-width:0}
+  main input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),main select,main textarea{width:100%!important;max-width:100%;min-height:42px;font-size:16px}
+  main td input:not([type=checkbox]):not([type=radio]),main td select{width:auto!important;min-width:120px;min-height:38px}
+  input[type=file]{width:100%;max-width:100%}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px;flex:none}
+  button.b,button.p,button.d{min-height:42px;padding:9px 14px}
+  .row>button{flex:1 1 100%}
+  td button.b{min-height:34px;padding:5px 10px}
+  /* tablas: se desplazan de lado dentro de su tarjeta, sin ensanchar la página */
+  .scroll{max-height:70vh}
+  table{font-size:12.5px}
+  th,td{padding:6px}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .kpi b{font-size:15px}
+  .tree .mes{gap:8px;padding:8px 10px}
+  .tree summary{padding:11px 12px}
+  .modal{align-items:flex-end;padding:0}
+  .modal .box{max-width:100%;width:100%;border-radius:14px 14px 0 0;max-height:88vh;overflow:auto}
+  .modal .box button{min-height:42px}
+  #toast{left:10px;right:10px;bottom:10px}
+  #toast div{max-width:none}
+  .card h2{font-size:16px}
+  .chip{padding:7px 12px}
+}
+@media (max-width:380px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1184,7 +1237,7 @@ A.crearEmp=()=>{
   DB.empresas[ruc]=ensureEmp({ruc,nombre:nom,plan:[],reglas:{},glosas:{},periodos:{},cfg:{cuentaTotal:'4212',condicion:'CON'}});
   DB.activa=ruc;save();render();toast('Empresa creada.');
 };
-A.delEmp=async r=>{if(await ask('¿Eliminar la empresa '+DB.empresas[r].nombre+' con TODO su histórico, reglas y meses procesados? Esta acción no se puede deshacer.')){delete DB.empresas[r];delE.add(r);if(DB.activa===r)DB.activa=Object.keys(DB.empresas)[0]||null;P=null;save();render();}};
+A.delEmp=async r=>{if(await ask('¿Eliminar la empresa '+DB.empresas[r].nombre+' con TODO su histórico, reglas y meses procesados? Esta acción no se puede deshacer.')){delete DB.empresas[r];delE.add(r);try{if(window.SireSync)SireSync.borrarEmpresa(r);}catch(e){}if(DB.activa===r)DB.activa=Object.keys(DB.empresas)[0]||null;P=null;save();render();}};
 A.cfg=()=>{const e=emp();const ct=$('#cfgCta').value.trim();if(!ct)return toast('Indica la cuenta total.','err');if(!planOk(ct))return toast('La cuenta '+ct+' no existe en el plan de cuentas.','err');e.cfg.cuentaTotal=ct;e.cfg.condicion=$('#cfgCon').value;save();toast('Configuración guardada.');};
 A.cargarPlan=async()=>{
   const e=emp();const fs=[...$('#fPlan').files];if(!fs.length)return toast('Elige uno o más archivos del plan de cuentas (.xlsx).','err');
@@ -1369,12 +1422,19 @@ let RENDER_EMP;
 function render(){
   if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   $('#tabs').innerHTML=TABS.map(([k,l])=>{const ns=k==='ssco'?sscoComps().filter(c=>!c.sscoReinc).length:0;return `<button class="${TAB===k?'on':''}" ${ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${ns?' ('+ns+')':''}</button>`;}).join('');
+  {const nv=$('#tabs'),on=nv&&nv.querySelector('.on');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=Math.max(0,on.offsetLeft-(nv.clientWidth-on.offsetWidth)/2);}   // en celular el menú se desliza: deja visible la pestaña activa
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
   const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
+  envolverTablas($('#view'));
   if(TAB==='resp')stgInfo();
+}
+/* toda tabla que no esté ya en un contenedor con desplazamiento se envuelve en uno: en celular se desliza de lado */
+function envolverTablas(raiz){
+  if(!raiz)return;raiz.querySelectorAll('table').forEach(t=>{
+    if(t.closest('.scroll,.tw'))return;const w=document.createElement('div');w.className='tw';t.parentNode.insertBefore(w,t);w.appendChild(t);});
 }
 function sinEmpresa(){return `<div class="card"><div class="msg m-warn">Primero crea o selecciona una empresa en la pestaña <b>Empresas</b>.</div></div>`;}
 function vEmp(){
