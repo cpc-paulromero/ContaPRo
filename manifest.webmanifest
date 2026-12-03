@@ -1,0 +1,25 @@
+{
+ "name": "Liquidación mensual de impuestos",
+ "short_name": "Liquidación",
+ "description": "Paul Romero · Asesoría Empresarial",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#2C3C63",
+ "theme_color": "#2C3C63",
+ "lang": "es",
+ "icons": [
+  {
+   "src": "img/icono-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "img/icono-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
