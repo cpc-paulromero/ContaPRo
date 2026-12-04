@@ -79,8 +79,9 @@ img,svg,canvas{max-width:100%}
   header .marca{flex:1 1 0;min-width:0}
   header .marca small{font-size:9.5px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   header h1{font-size:14px;line-height:1.2}
-  header #cloudStat{order:3;flex:1 1 0;min-width:0;text-align:left;white-space:normal;padding:6px 10px;min-height:36px}
-  header #btnSalir{order:3;flex:0 0 auto;min-height:36px;padding:6px 12px}
+  header .marca{flex:1 1 calc(100% - 56px)}
+  header #cloudStat{order:3;flex:1 1 0;min-width:0;max-width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 10px;min-height:36px}
+  header #btnSalir{order:3;flex:0 0 auto;white-space:nowrap;min-height:36px;padding:6px 12px}
   header .emp{order:4;flex:1 1 100%;margin-left:0}
   header .emp span{display:none}
   header select{flex:1;min-width:0;width:100%;max-width:none;min-height:40px;font-size:16px}

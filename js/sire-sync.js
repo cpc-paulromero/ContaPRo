@@ -41,6 +41,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   function pintarEstado(extra) {
     const sb = el('btnSalir'); if (sb) sb.style.display = Cloud.enabled && Cloud.logged ? '' : 'none';
     const b = el('cloudStat'); if (!b) return;
+    setTimeout(() => { b.title = b.textContent; }, 0);
     if (!Cloud.enabled) b.textContent = 'Modo local · los archivos no salen del navegador';
     else if (!Cloud.logged) b.textContent = '☁ Nube: iniciar sesión';
     else b.textContent = '☁ ' + (Cloud.user ? Cloud.user.email : 'sesión') + (extra || st.stat ? ' · ' + (extra || st.stat) : '');
