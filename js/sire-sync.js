@@ -39,6 +39,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
 
   /* ---------------- estado en la cabecera ---------------- */
   function pintarEstado(extra) {
+    const sb = el('btnSalir'); if (sb) sb.style.display = Cloud.enabled && Cloud.logged ? '' : 'none';
     const b = el('cloudStat'); if (!b) return;
     if (!Cloud.enabled) b.textContent = 'Modo local · los archivos no salen del navegador';
     else if (!Cloud.logged) b.textContent = '☁ Nube: iniciar sesión';
@@ -189,7 +190,8 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     } catch (e) { st.err = e.message; }
     render();
   };
-  SY.salir = () => { Cloud.logout(); st.cargado = false; st.empresas = []; st.cred = null; st.tickets = []; pintarEstado(); render(); };
+  SY.salir = () => {
+    if (!confirm('¿Cerrar sesión? Tus datos siguen guardados en la nube y en este navegador; al volver a entrar se sincronizan.')) return; Cloud.logout(); st.cargado = false; st.empresas = []; st.cred = null; st.tickets = []; pintarEstado(); render(); };
   SY.recargar = () => { st.cargado = false; refrescar(); };
   SY.setPeriodo = () => { st.anio = +el('sy_anio').value; st.mes = +el('sy_mes').value; render(); };
   SY.setAuto = (v) => { st.auto = !!v; try { localStorage.setItem(LS_AUTO, v ? '1' : '0'); } catch (e) { /* ok */ } if (v) SY.sincronizar(true); };
