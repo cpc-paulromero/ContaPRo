@@ -1701,7 +1701,7 @@ function vFmt(){
 function vResp(){
   return `<div class="card"><h2>Respaldo de datos</h2><p class="muted small">Todo (empresas, planes de cuentas, reglas, glosas, formatos de exportación y meses procesados) se guarda solo en la base IndexedDB de este navegador, y se conserva al cerrar y volver a abrir el archivo. Úsalo siempre en el mismo navegador y desde la misma carpeta. Para tener una copia física o llevarla a otra PC, exporta el respaldo. En el archivo, cada empresa va por separado, identificada por su RUC.</p>
    <div class="msg m-info" id="stg">Revisando almacenamiento…</div>
-   <div class="row"><button class="b p" onclick="A.expJson()">Exportar respaldo completo (.json)</button><div><label>Restaurar respaldo (.json)</label><input type="file" id="fJson" accept=".json"></div><button class="b" onclick="A.impJson()">Restaurar respaldo</button></div></div>`;
+   <div class="row"><button class="b p" onclick="A.expJson()">Exportar respaldo completo (.json)</button><div><label>Restaurar respaldo (.json)</label><input type="file" id="fJson" accept=".json"></div><button class="b" onclick="A.impJson()">Restaurar respaldo</button></div></div>`+(window.PlImport?PlImport.vista():'');
 }
 (async()=>{await loadDB();if(window.PlanM)PlanM.enlazarTodas();if(!DB.activa||!DB.empresas[DB.activa])DB.activa=Object.keys(DB.empresas)[0]||null;
   if(!Object.keys(DB.empresas).length)TAB='emp';render();
@@ -1718,6 +1718,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/renta4.js"></script>
 <script src="js/inicio.js"></script>
 <script src="js/planillas.js"></script>
+<script src="js/planillas-import.js"></script>
 <script src="js/respaldo-preview.js"></script>
 <script src="js/maestros-semilla.js"></script>
 <script src="js/maestros.js"></script>

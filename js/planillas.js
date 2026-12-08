@@ -49,5 +49,6 @@
     if (tab === 'plan') { v.style.display = 'none'; mostrar(); }
     else { v.style.display = ''; ocultar(); }
   }
-  root.Planillas = { alRender, estado: () => ({ montado: !!fr, listo }) };
+  function recargar() { if (fr && listo) { try { fr.contentWindow.location.reload(); } catch (e) { /* ok */ } } }
+  root.Planillas = { alRender, recargar, estado: () => ({ montado: !!fr, listo }) };
 })(window);

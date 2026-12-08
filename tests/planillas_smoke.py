@@ -21,6 +21,7 @@ def filtrar(tabla, qs):
     for k, v in qs.items():
         if k in ("select", "order", "limit", "offset", "on_conflict"): continue
         if v.startswith("eq."): filas = [f for f in filas if str(f.get(k)) == v[3:]]
+        if v.startswith("in.("): filas = [f for f in filas if str(f.get(k)) in v[4:-1].split(",")]
     return filas
 def api(route):
     req = route.request; u = urllib.parse.urlparse(req.url); tabla = u.path.split("/rest/v1/")[-1]
@@ -78,8 +79,33 @@ with sync_playwright() as p:
     pg.evaluate("A.tab('plan')"); pg.wait_for_timeout(int(0.5*1000))
     check(PL(pg,"S.trabajadores.length")==1, "al volver, Planillas conserva su estado (iframe persistente)")
     # recarga completa: los datos vuelven desde pl_trabajadores
-    pg.evaluate("plFrame.contentWindow.location.reload()"); 
-    pg.wait_for_function("(()=>{try{return document.getElementById('plFrame').contentWindow.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
+    pg.evaluate("plFrame.contentWindow.__viejo=1;plFrame.contentWindow.location.reload()")
+    pg.wait_for_function("(()=>{try{const w=document.getElementById('plFrame').contentWindow;return !w.__viejo&&w.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
     check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
+
+    # ---- importador del respaldo de PlanillaPRo (archivo SINTÉTICO) ----
+    import tempfile
+    resp = {"config": {"uit": 5500, "rmvHist": [{"desde": "2025-01-01", "monto": 1130}], "regimenes": []}, "afps": [], "conceptos": [],
+            "empresas": [{"id": "o1", "ruc": RUC, "razon": "EMPRESA DEMO", "regimenId": "MICRO", "tipo": "prueba"}, {"id": "o2", "ruc": "20888888881", "razon": "OTRA SAC", "regimenId": "PEQUENA"}],
+            "trabajadores": [{"id": "iw1", "empresaId": "o1", "dni": "00000001", "sueldo": 1500}, {"id": "iw2", "empresaId": "o2", "dni": "00000002", "sueldo": 2500}],
+            "periodos": {"2026-10": {"iw1": {"gen": {"c": {"neto": 1300.5}}}, "iw2": {"gen": {"c": {"neto": 2200}}}}}}
+    f = Path(tempfile.mkdtemp()) / "respaldo.json"; f.write_text(json.dumps(resp))
+    pg.evaluate("A.tab('resp')"); pg.wait_for_selector("#plFile")
+    n0 = len(BD["pl_trabajadores"])
+    pg.set_input_files("#plFile", str(f)); pg.wait_for_selector("#plImp table")
+    txt = pg.inner_text("#plImp")
+    check("Ya existe en PRoConta" in txt and "Se creará" in txt, "vista previa: empresa existente y empresa nueva (por RUC)")
+    check(len(BD["pl_trabajadores"]) == n0, "la vista previa no guarda nada")
+    pg.click("text=Importar ahora"); pg.wait_for_selector("text=Verificación posterior", timeout=15000)
+    check("coinciden con el respaldo" in pg.inner_text("#plImp"), "verificación posterior contra la nube correcta")
+    ids = {e["ruc"]: e["id"] for e in BD["lmi_empresas"]}
+    check("20888888881" in ids, "la empresa nueva se creó en el maestro (lmi_empresas)")
+    w1 = next(x for x in BD["pl_trabajadores"] if x["id"] == "iw1"); w2 = next(x for x in BD["pl_trabajadores"] if x["id"] == "iw2")
+    check(w1["empresa_id"] == ids[RUC] and w2["empresa_id"] == ids["20888888881"], "cada trabajador quedó vinculado a su empresa por RUC")
+    check(sum(1 for x in BD["pl_periodos"] if x["periodo"] == "2026-10") == 2, "la planilla histórica quedó separada por empresa")
+    check(all(c["tipo_cuenta"] == "cliente" for c in BD["pl_empresa_cfg"]), "no se migra el tipo de cuenta de prueba")
+    cant = (len(BD["pl_trabajadores"]), len(BD["pl_periodos"]), len(BD["lmi_empresas"]))
+    pg.set_input_files("#plFile", str(f)); pg.wait_for_selector("#plImp table"); pg.click("text=Importar ahora"); pg.wait_for_selector("text=Verificación posterior", timeout=15000)
+    check((len(BD["pl_trabajadores"]), len(BD["pl_periodos"]), len(BD["lmi_empresas"])) == cant, "repetir la importación no duplica nada (idempotente)")
     check(not errores, "sin errores de JavaScript " + str(errores)[:200])
 print("\nFALLOS:", len(fallos)); raise SystemExit(1 if fallos else 0)
