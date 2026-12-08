@@ -6,7 +6,7 @@
   'use strict';
   const C = window.Concil;
   const Cr = window.Cruce = {};
-  const SUB = [['cruce', 'Conciliación'], ['acum', 'Acumulados'], ['corr', 'Correlativos']];
+  const SUB = [['cruce', 'Conciliación'], ['acum', 'Acumulados']];
   const MODS = { compras: 'Compras (ERP vs. RCE SIRE)', ventas: 'Ventas (ERP vs. RVIE SIRE)' };
   const ORIG = { erp: 'ERP (PLE de Contasis)', sire: 'SIRE (SUNAT)' };
   const ST = { ok: ['Coincide', 'b-ok'], dif: ['Con diferencias', 'b-warn'], sys: ['Solo en ERP', 'b-err'], sire: ['Solo en SIRE', 'b-err'], nc: ['NC del SIRE sin ERP (alerta)', 'b-err'], ncsin: ['NC sin alerta', 'b-warn'] };
@@ -172,6 +172,13 @@
   Cr.resumen = (mod, per) => { const e = emp(); if (!e || !ensure()) return null; const r = correr(e, mod, per); return r ? r : null; };
   /* vista fijada a un registro (Compras o Ventas) para las pestañas Compras/Ventas */
   Cr.viewMod = function (mod) { const g = window.perGlobal ? perGlobal() : ''; if (S.mod !== mod || S.gper !== g) { S.mod = mod; S.gper = g; S.per = ''; S.filtro = 'todos'; } S.fijo = true; try { return Cr.view(); } finally { S.fijo = false; } };
+  /* pestaña propia «3 · Correlativos» de Compras / Ventas */
+  Cr.viewCorr = function (mod) {
+    const e = emp(); if (!e) return sinEmpresa();
+    if (!ensure()) return '<div class="card muted">Cargando correlativos…</div>';
+    if (S.mod !== mod) { S.mod = mod; S.per = ''; S.filtro = 'todos'; }
+    S.fijo = true; try { return vCorr(e); } finally { S.fijo = false; }
+  };
   Cr.view = function () {
     const e = emp(); if (!e) return sinEmpresa();
     if (!ensure()) return '<div class="card muted">Cargando conciliación…</div>';
