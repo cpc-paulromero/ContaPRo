@@ -73,6 +73,7 @@ img,svg,canvas{max-width:100%}
   nav{padding:8px 14px 0}
 }
 @media (max-width:640px){
+  .card h2,.msg{overflow-wrap:anywhere}
   body{font-size:15px}
   header{padding:8px 12px;gap:8px}
   header img{width:38px;height:38px}
@@ -919,6 +920,51 @@ function vProveedores(){
 const modoRadios=n=>`<div><label>Si ya hay datos en ese período</label><label style="font-weight:400;display:flex;gap:5px;align-items:center"><input type="radio" name="${n}" value="sumar" checked> Sumar (acumula y fusiona duplicados)</label><label style="font-weight:400;display:flex;gap:5px;align-items:center"><input type="radio" name="${n}" value="reemplazar"> Reemplazar lo guardado de ese período</label></div>`;
 const perDef=()=>{const h=new Date();return P?[P.anio,P.mes]:[h.getFullYear(),h.getMonth()||12];};
 const selPer=(p)=>{const [a,m]=perDef();return `<div><label>Ejercicio</label><input type="number" id="${p}Anio" value="${a}" style="width:90px"></div><div><label>Mes</label><select id="${p}Mes">${MESES.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${pad(i+1,2)} · ${x}</option>`).join('')}</select></div>`;};
+/* ================= SIRE → Registro (copia opcional) y regla de exportación a ContaSis ================= */
+let _erpMemo={k:'',s:null};
+function erpSet(){   // llaves del registro de ContaSis cargado (Conciliación → Fuentes); null = registro vacío
+  const e=emp();if(!e||!window.CopSire||!window.Cruce||!Cruce.almacen)return null;
+  Cruce.almacen.asegurar();const cs=Cruce.almacen.cargas('compras','erp');
+  const k=e.ruc+'|'+cs.map(c=>c.clave+':'+c.loadedAt+':'+c.rows.length).join(',');
+  if(_erpMemo.k!==k)_erpMemo={k,s:CopSire.erpLlaves(cs,e.ruc)};
+  return _erpMemo.s;
+}
+const enErp=c=>{const s=erpSet();return !!s&&s.has(CopSire.llaveComp(c));};
+function cardCopiarSire(mod){
+  const e=emp();if(!e||!window.Cruce||!Cruce.almacen||!window.CopSire)return '';
+  const T=mod==='compras'?'Compras':'Ventas';
+  let h=`<div class="card" id="cardCopiar_${mod}"><h2>Copiar comprobantes del SIRE al Registro de ${T} <span class="muted small">(opcional)</span></h2>
+   <p class="muted small">Las dos fuentes siguen <b>separadas</b>: el SIRE (${mod==='compras'?'RCE':'RVIE'}) se carga en <b>Conciliación SIRE → Fuentes</b> y el registro exportado de ContaSis también; el cruce entre ambos no cambia. Este botón es solo para cuando <b>todavía no registraste nada en ContaSis</b> y quieres trabajar directamente con lo que trae el SIRE: vuelca esos comprobantes al Registro de ${T} de la app.</p>`;
+  if(!Cruce.almacen.asegurar())return h+`<p class="muted small">Cargando el SIRE guardado…</p></div>`;
+  const cs=Cruce.almacen.cargas(mod,'sire').sort((a,b)=>a.periodo<b.periodo?1:-1);
+  if(!cs.length)return h+`<div class="msg m-info">No hay SIRE de ${T.toLowerCase()} cargado en Conciliación SIRE → Fuentes. (Si cargaste el TXT del SIRE directamente en este módulo, ya está en el Registro y no necesitas copiar nada.)</div></div>`;
+  h+=`<div class="row"><div style="min-width:0;max-width:100%"><label>Período del SIRE</label><select id="cpPer_${mod}" style="max-width:100%;width:100%">`+cs.map(c=>{const a=+c.periodo.slice(0,4),m=+c.periodo.slice(4),b=baseDe(e,a,m);
+    return `<option value="${c.periodo}">${mesLabel(a,m)} · ${c.rows.length} comprobantes en el SIRE · ${b?b[mod].length:0} ya en el Registro</option>`;}).join('')+`</select></div>
+   <button class="b p" onclick="A.copiarSire('${mod}')">Copiar comprobantes del SIRE al Registro de ${T}</button></div></div>`;
+  return h;
+}
+A.copiarSire=async mod=>{
+  const e=emp();if(!e)return toast('Primero crea o selecciona una empresa.','err');
+  const sel=$('#cpPer_'+mod),per=sel&&sel.value;if(!per)return toast('Elige el período del SIRE.','err');
+  const c=Cruce.almacen.cargas(mod,'sire').find(x=>x.periodo===per);if(!c||!c.rows.length)return toast('No hay SIRE cargado para ese período.','err');
+  const anio=+per.slice(0,4),mes=+per.slice(4),T=mod==='compras'?'Compras':'Ventas';
+  const b0=baseDe(e,anio,mes);const prev=b0?b0[mod].length:0;
+  const erp=mod==='compras'?erpSet():null;
+  let msg=`Se copiarán ${c.rows.length} comprobantes del SIRE (${mesLabel(anio,mes)}) al Registro de ${T} de ${e.nombre}.`;
+  if(prev)msg+=`\n\nEl Registro ya tiene ${prev} comprobantes de ese período: los repetidos se fusionan y solo se agregan los que faltan.`;
+  if(erp)msg+=`\n\nOjo: ya cargaste el registro de ContaSis. Esta copia es para cuando ContaSis está vacío; el Excel para ContaSis igual exportará solo lo que falta en él.`;
+  if(!(await ask(msg,'Copiar')))return;
+  try{
+    const b=baseDe(e,anio,mes,true);let items=c.rows.map(r=>CopSire.fila(mod,r,e.ruc,per));let omit=0;
+    if(mod==='compras'){const ds=b.descartes||{},pd=b.provDesc||{};const n0=items.length;items=items.filter(o=>!ds[keyCompra(o)]&&!pd[G(o,'nro doc identidad')]);omit=n0-items.length;}
+    const x=acumular(b[mod],items,mod==='compras'?keyCompra:keyVenta,mod==='compras'?fuseCompra:fuseVenta);
+    b[mod]=x.lista;b.log.unshift(Object.assign({f:new Date().toISOString(),tipo:mod,archivo:(c.fileName||'SIRE')+' (copia del SIRE)',fuente:'Copia del SIRE (Conciliación SIRE → Fuentes)'},x.st));b.log=b.log.slice(0,40);
+    marcaBase(e,anio,mes);save();
+    const rep=[`✔ SIRE ${mesLabel(anio,mes)} → Registro de ${T}: ${x.st.leidos} leídos · ${x.st.nuevos} nuevos · ${x.st.fus} fusionados · ${x.st.dup} ya estaban${omit?` · ${omit} omitidos porque los eliminaste antes`:''}.`];
+    if(mod==='compras'){if(abrirPeriodo(anio,mes))rep.push(`Período abierto en “Registro de Compras”: ${mesLabel(anio,mes)} (${P.comps.length} comprobantes).`);}
+    A.repC=rep;render();toast(`${x.st.nuevos} comprobante(s) copiados del SIRE al Registro de ${T}.`);
+  }catch(err){console.error(err);toast('No se pudo copiar: '+err.message,'err');}
+};
 function vRepC(){
   if(!A.repC||!A.repC.length)return '';
   return `<div class="card"><h2>Resultado de la última carga</h2>`+A.repC.map(t=>`<div class="msg ${t.startsWith('✔')?'m-ok':t.startsWith('✖')?'m-err':/^(Atención|Reglas: todavía)/.test(t)?'m-warn':'m-info'}">${esc(t)}</div>`).join('')+`</div>`;
@@ -945,7 +991,7 @@ function vCargasHist(e){
 }
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
-  let h=vRepC()+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
+  let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
    <p class="muted small">Módulo independiente: carga uno o varios TXT (<b>PLE 14.1 · 140100</b> o <b>SIRE RVIE · 140400</b>, también en .zip). Cada archivo va a su período según su nombre, se guarda al instante y los comprobantes repetidos (mismo cliente + tipo + serie + número) se fusionan en uno solo. Por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después.</p>
    <div class="row"><div><label>Registro de ventas (.txt o .zip) — varios a la vez</label><input type="file" id="fVta" multiple accept=".txt,.zip"></div>${modoRadios('modoVta')}<button class="b p" onclick="A.cargarVentas()">Cargar ventas</button></div></div>`;
   const per=[];for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].ventas.length)per.push([+a,+m]);
@@ -1224,6 +1270,7 @@ function pendientes(){
   for(const c of P.comps){
     if(c.incluir===null){out.decision.push(c);continue;}
     if(!c.incluir)continue;
+    if(enErp(c))continue;   // ya está en el registro de ContaSis: no se exporta, no hay nada que resolver
     if(!c.cuenta)out.cuenta.push(c);
     else if(!e.glosas[c.cuenta])out.glosa.add(c.cuenta);
     if(!c.forzado&&!validar(c).ok)out.importes.push(c);
@@ -1369,8 +1416,9 @@ async function construirXlsx(filas,conCab,e){
 const nombreArchivo=(e,a,m,s)=>`COMPRAS_${e.ruc}_${a}${pad(m,2)}_${s}.xlsx`;
 A.generar=async(conCab)=>{
   const e=emp();const p=pendientes();if(totalPend(p))return toast('Aún hay pendientes por resolver.','err');
-  const inc=P.comps.filter(c=>c.incluir).sort((a,b)=>a.fecha-b.fecha||(a.serie+a.nro).localeCompare(b.serie+b.nro));
-  if(!inc.length)return toast('No hay comprobantes incluidos.','err');
+  const ex=CopSire.aExportar(P.comps.filter(c=>c.incluir),erpSet());
+  const inc=ex.lista.sort((a,b)=>a.fecha-b.fecha||(a.serie+a.nro).localeCompare(b.serie+b.nro));
+  if(!inc.length)return toast(ex.yaEnErp.length?'Todos los comprobantes incluidos ya están en el registro de ContaSis: no hay nada que exportar.':'No hay comprobantes incluidos.','err');
   const filas=inc.map(c=>filaDe(c,e));
   const excl=P.comps.filter(c=>!c.incluir).map(c=>Object.assign({key:c.key,motivo:c.decision||'Excluido por el usuario',total:c.v.total},c.ssco?{ssco:true,ruc:c.ruc,rs:c.rs,tipo:c.tipo,serie:c.serie,nro:c.nro,fecha:dmy(c.fecha),base:sscoBase(c),igv:sscoIgv(c),fpub:c.ssco.fpub||''}:{}));
   e.periodos[P.anio]=e.periodos[P.anio]||{};
@@ -1470,6 +1518,10 @@ function datalist(e){
 }
 function vProc(){
   const e=emp();if(!e)return sinEmpresa();
+  if(!P){const hoy=new Date(),pv=[hoy.getMonth()?hoy.getFullYear():hoy.getFullYear()-1,hoy.getMonth()||12];   // al volver a entrar, abre solo el período guardado (mes anterior si tiene compras; si no, el más reciente)
+    let pr=baseDe(e,pv[0],pv[1])&&baseDe(e,pv[0],pv[1]).compras.length?pv:null;
+    if(!pr)for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].compras.length&&(!pr||+a*100+ +m>pr[0]*100+pr[1]))pr=[+a,+m];
+    if(pr)abrirPeriodo(pr[0],pr[1]);}
   const hoy=new Date();const an=P?P.anio:hoy.getFullYear(),me=P?P.mes:(hoy.getMonth()||12);
   let h=`<div class="card"><h2>Registro de Compras — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>`;
   if(!e.plan.length)h+=`<div class="msg m-warn">Esta empresa no tiene plan de cuentas cargado: no se podrán validar las cuentas ni ofrecer la lista. Cárgalo en <b>Histórico y reglas</b>.</div>`;
@@ -1479,6 +1531,7 @@ function vProc(){
    <div class="row" style="margin-top:6px"><button class="b" onclick="A.abrirGuardado()">Abrir el período guardado (Ejercicio y Mes de arriba)</button><button class="b d" onclick="A.limpiarBase('compras',+$('#pAnio').value,+$('#pMes').value)">Limpiar compras guardadas de ese período</button></div>
    <p class="muted small">La app reconoce el tipo de archivo por su nombre oficial (<i>LE + RUC + período + código de libro</i>), toma el período de ahí y verifica que el RUC sea el de la empresa activa. Un archivo de ventas o diario aquí se rechaza. Los archivos se <b>guardan al instante</b> en la memoria del período y se <b>acumulan</b>: si cargas más archivos del mismo mes, se suman y los comprobantes repetidos (RUC + tipo + serie + número) se fusionan en uno solo. Lo que ya decidiste (cuentas, incluir/excluir) se conserva.</p></div>`;
   h+=vRepC();
+  h+=cardCopiarSire('compras');
   h+=vAlertaSsco();
   h+=vXmlCard(e);
   if(!P)return h+datalist(e);
@@ -1497,6 +1550,7 @@ function vProc(){
     else{if(!c.cuenta)st.push('<span class="badge b-warn">cuenta</span>');else if(!gl)st.push('<span class="badge b-warn">glosa</span>');
       st.push(val.ok||c.forzado?`<span class="badge b-ok">importes ${c.forzado&&!val.ok?'(sin ajustar)':'OK'}</span>`:'<span class="badge b-err">importes</span>');
       if(c.moneda!=='PEN'&&!c.monedaOk)st.push('<span class="badge b-warn">moneda</span>');}
+    if(c.incluir&&enErp(c))st.push('<span class="badge b-gray">ya en ContaSis</span>');
     if(c.xmlAl&&c.xmlAl.length&&c.incluir)st.push('<span class="badge b-warn">XML ≠</span>');
     if(c.ssco)st.push(c.sscoReinc?'<span class="badge b-warn">SSCO reincorporado</span>':'<span class="badge b-err">SSCO</span>');
     if(c.sscoPre)st.push('<span class="badge b-gray" title="'+esc(c.sscoPre)+'">SSCO anterior a 03/2022</span>');
@@ -1537,7 +1591,8 @@ function vProc(){
     for(const c of p.moneda)h+=`<div class="issue"><b>${c.tipo} ${esc(c.serie)}-${esc(c.nro)}</b> · ${esc(c.rs)} · ${esc(c.moneda)} · TC ${esc(c.tc)}<div class="small muted">Se llenará moneda D, el tipo de cambio del SIRE y el equivalente en dólares = total / TC. Revísalo.</div><button class="b p" style="margin-top:6px" onclick="A.okMoneda(${c.id})">Revisado</button></div>`;
     h+=`</div>`;}
 
-  h+=`<div class="card"><h2>Generar Excel</h2>`;
+  {const es=erpSet(),ex=CopSire.aExportar(inc,es);
+   h+=`<div class="card"><h2>Generar Excel</h2><div class="msg m-info">${es?`Registro de ContaSis cargado: el Excel llevará <b>solo los comprobantes que faltan</b> en él — ${ex.lista.length} de ${inc.length} incluidos (${ex.yaEnErp.length} ya están en ContaSis).`:`No hay registro de ContaSis cargado (vacío): el Excel llevará <b>todos</b> los comprobantes incluidos del SIRE (${inc.length}).`}</div>`;}
   if(totalPend(p))h+=`<div class="msg m-warn">Resuelve los ${totalPend(p)} pendientes para habilitar la descarga.</div>`;
   else h+=`<div class="msg m-ok">Todo validado. Control: incluidos S/ ${fmt(sumInc)} + excluidos S/ ${fmt(exc.reduce((a,c)=>a+c.v.total,0))} = S/ ${fmt(sumInc+exc.reduce((a,c)=>a+c.v.total,0))} (total del TXT: S/ ${fmt(P.totalTxt)}${sumInc+exc.reduce((a,c)=>a+c.orig.total,0)===P.totalTxt?'':' · ojo: hay ajustes en totales'}).</div>`;
   h+=`<div class="row"><button class="b p" ${totalPend(p)?'disabled':''} onclick="A.generar(true)">Descargar para revisar (con cabecera, filas 1–13)</button>
@@ -1637,6 +1692,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/sire-sync.js"></script>
 <script src="js/conciliacion-core.js"></script>
 <script src="js/conciliacion.js"></script>
+<script src="js/copiar-sire.js"></script>
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
 <script src="js/respaldo-preview.js"></script>

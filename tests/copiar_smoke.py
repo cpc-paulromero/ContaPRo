@@ -1,0 +1,88 @@
+"""Prueba de humo: copia opcional SIRE → Registro de Compras/Ventas y regla de exportación a ContaSis (modo local, sin red).
+Ejecutar:  python3 tests/copiar_smoke.py"""
+import functools, http.server, socketserver, sys, threading, tempfile, re, zipfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+RUC = "20999999991"; PROV = "20100049181"
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT)); handler.log_message = lambda *a, **k: None
+httpd = socketserver.TCPServer(("127.0.0.1", 0), handler); PORT = httpd.server_address[1]
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+fallos = []
+def check(ok, msg):
+    print(("✔ " if ok else "✘ ") + msg)
+    if not ok: fallos.append(msg)
+src = (ROOT / "tests" / "cruce_smoke.py").read_text()
+HDR = re.search(r'^HDR = "(.*)"$', src, re.M).group(1)
+def sire(num, base):
+    return "|".join([RUC, "EMPRESA DEMO", "202610", "", f"{int(num):02d}/10/2026", "01", "F001", str(num), "6", PROV, "PROVEEDOR SAC", f"{base:.2f}", f"{base*0.18:.2f}", f"{base*1.18:.2f}", "PEN", "1.000"])
+def ple(num, base):
+    c = [""] * 42
+    c[0] = "20261000"; c[1] = f"CUO{num}"; c[2] = "M1"; c[3] = f"{int(num):02d}/10/2026"; c[5] = "01"; c[6] = "F001"; c[8] = str(num)
+    c[10] = "6"; c[11] = PROV; c[12] = "PROVEEDOR SAC"; c[13] = f"{base:.2f}"; c[14] = f"{base*0.18:.2f}"; c[23] = f"{base*1.18:.2f}"; c[24] = "PEN"; c[25] = "1.000"; c[41] = "1"
+    return "|".join(c)
+tmp = Path(tempfile.mkdtemp())
+sr = tmp / "sire.txt"; sr.write_text("\n".join([HDR] + [sire(n, b) for n, b in [(1, 100), (2, 200), (3, 300)]]) + "\n")
+erp = tmp / f"LE{RUC}202610000008010000001111.txt"; erp.write_text("\n".join(ple(n, b) for n, b in [(2, 200)]) + "\n")   # ContaSis ya tiene la F001-2
+rv = tmp / "sirev.txt"
+rv.write_text("\n".join([HDR]) + "\n")   # no se usa; las ventas se cargan abajo con el formato RVIE
+def filas_xlsx(path):
+    z = zipfile.ZipFile(path); x = z.read("xl/worksheets/sheet1.xml").decode()
+    return len(re.findall(r"<row r=\"\d+\"", x))
+
+with sync_playwright() as p:
+    pg = p.chromium.launch().new_context(viewport={"width": 1300, "height": 1600}, accept_downloads=True).new_page()
+    errores = []; pg.on("pageerror", lambda e: errores.append(str(e)))
+    pg.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body="window.SIRE_CONFIG={};"))
+    pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Cruce && window.CopSire && typeof render==='function' && DB")
+    pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
+    # 1) el SIRE se carga en Conciliación → Fuentes (fuente separada)
+    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.set_input_files("#cx_compras_sire", str(sr)); pg.click("button[onclick=\"Cruce.cargar('compras','sire')\"]")
+    pg.wait_for_selector("text=3 comprobantes de 10/2026")
+    # 2) el Registro de Compras de octubre está vacío → botón de copia visible
+    pg.evaluate("A.tab('proc')"); pg.wait_for_selector("#cardCopiar_compras")
+    pg.select_option("#cpPer_compras", "202610")
+    check("0 ya en el Registro" in pg.inner_text("#cardCopiar_compras"), "Registro de Compras de oct-2026 vacío; el botón ofrece copiar 3 comprobantes del SIRE")
+    pg.click("#cardCopiar_compras button.p"); pg.click("#dlgOk, .modal button.p, button:text-is('Copiar')")
+    pg.wait_for_selector("text=Período abierto en “Registro de Compras”")
+    check(pg.evaluate("P&&P.comps.length")==3, "copia: 3 comprobantes en el Registro de Compras y período abierto")
+    check(pg.evaluate("Object.keys(emp().bases['2026']['10']).includes('compras')&&emp().bases['2026']['10'].log[0].fuente.startsWith('Copia del SIRE')"), "queda registrado en el log como copia del SIRE")
+    # 3) sin registro ContaSis → exporta TODO
+    pg.evaluate("(()=>{const e=emp();e.glosas['6314095']='GLOSA';P.comps.forEach(c=>{c.cuenta='6314095';c.forzado=true;c.monedaOk=true});render();})()")
+    check("todos los comprobantes incluidos del SIRE (3)" in pg.inner_text("#view").replace("\n"," "), "sin registro de ContaSis: el aviso dice que se exportan todos (3)")
+    with pg.expect_download() as dl: pg.evaluate("A.generar(false)")
+    check(filas_xlsx(dl.value.path()) == 3, "Excel (sin cabecera) con los 3 comprobantes del SIRE")
+    # 4) se carga el registro de ContaSis (tiene F001-2) → solo faltantes
+    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.set_input_files("#cx_compras_erp", str(erp)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
+    pg.wait_for_selector("text=1 comprobantes de 10/2026")
+    pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Generar Excel")
+    t = pg.inner_text("#view").replace("\n", " ")
+    check("solo los comprobantes que faltan en él — 2 de 3" in t, "con registro de ContaSis: aviso de 2 de 3 (1 ya está en ContaSis)")
+    check("ya en ContaSis" in t, "el comprobante presente en ContaSis queda marcado")
+    pg.evaluate("(()=>{P.comps.forEach(c=>{c.cuenta='6314095';c.forzado=true;c.monedaOk=true});render();})()")
+    with pg.expect_download() as dl2: pg.evaluate("A.generar(false)")
+    check(filas_xlsx(dl2.value.path()) == 2, "Excel con solo los 2 que faltan en ContaSis")
+    # 5) el cruce comparativo sigue intacto
+    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación"); pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Solo en SIRE")
+    tt = pg.inner_text("#view")
+    check("Coincide (1)" in tt and "Solo en SIRE (2)" in tt, "el cruce SIRE vs ContaSis no cambia (1 coincide, 2 solo SIRE)")
+    # 6) ventas: copia desde el SIRE RVIE de Fuentes
+    cab = ["Ruc","Apellidos y Nombres o Razón Social","Periodo","Car SUNAT","Fecha de emisión","Fecha Vcto/Pago","Tipo CP/Doc.","Serie del CDP","Nro CP o Doc. Nro Inicial (Rango)","Nro Final (Rango)","Tipo Doc Identidad","Nro Doc Identidad","Apellidos Nombres/ Razón Social","Valor Facturado Exportación","BI Gravada","Dscto BI","IGV / IPM","Dscto IGV / IPM","Mto Exonerado","Mto Inafecto","ISC","BI Grav IVAP","IVAP","ICBPER","Otros Tributos","Total CP","Moneda","Tipo Cambio","Fecha Emisión Doc Modificado","Tipo CP Modificado","Serie CP Modificado","Nro CP Modificado","ID Proyecto Operadores","Tipo de Nota","Est. Comp.","Valor FOB Embarcado","Valor OP Gratuitas","Tipo Operación","DAM / CP","CLU"]
+    fila = [RUC,"EMPRESA DEMO","202610","","05/10/2026","","01","F001","7","","6","20555555551","CLIENTE SAC","0.00","100.00","0.00","18.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","118.00","PEN","1.000","","","","","","","1","","","","",""]
+    (tmp / "rvie.txt").write_text("|".join(cab) + "\n" + "|".join(fila) + "\n")
+    pg.evaluate("A.tab('cruce')"); pg.click("#view button:text-is('Fuentes')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.set_input_files("#cx_ventas_sire", str(tmp / "rvie.txt")); pg.click("button[onclick=\"Cruce.cargar('ventas','sire')\"]")
+    pg.wait_for_selector("text=1 comprobantes de 10/2026")
+    pg.evaluate("A.tab('ventas')"); pg.wait_for_selector("#cardCopiar_ventas")
+    pg.select_option("#cpPer_ventas", "202610"); pg.click("#cardCopiar_ventas button.p"); pg.click("button:text-is('Copiar')")
+    pg.wait_for_selector("text=Ventas guardadas")
+    v = pg.evaluate("emp().bases['2026']['10'].ventas")
+    check(len(v)==1 and v[0]['total']=='118.00' and v[0]['ruc']=='20555555551', "ventas: el comprobante del RVIE quedó en el Registro de Ventas")
+    # 7) al volver a entrar a Registro de Compras se abre solo el período guardado
+    pg.evaluate("P=null"); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Comprobantes cargados")
+    check(pg.evaluate("P&&P.comps.length")==3, "al reentrar, el Registro de Compras muestra los comprobantes guardados sin pulsar nada")
+    check(not errores, "sin errores de JavaScript: " + "; ".join(errores[:2]))
+print("\nFALLOS:", len(fallos)); sys.exit(1 if fallos else 0)

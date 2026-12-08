@@ -136,3 +136,9 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - Editar, agregar o desactivar una cuenta en una empresa **no** modifica el maestro ni a las demás empresas.
 - Un cambio posterior del maestro no se impone solo: en *Histórico y reglas* cada empresa puede **Importar novedades** (suma cuentas nuevas y descripciones nuevas de cuentas que no editó) o **Restablecer al maestro** (descarta sus ajustes).
 - Lógica pura: `js/plan-maestro.js` (`tests/plan.test.mjs`); flujo completo: `tests/plan_smoke.py`.
+
+## SIRE ↔ Registros de Compras/Ventas (copia opcional y exportación a ContaSis)
+- **Fuentes separadas**: el SIRE (RCE/RVIE) y el registro exportado de ContaSis se cargan por separado en *Conciliación SIRE → Fuentes* (`cx|AAAAMM|<mod>.sire` / `.erp`). El cruce comparativo entre ambos no cambia.
+- **Registro de Compras/Ventas de la app** (`e.bases`): se alimenta con el TXT del SIRE/PLE cargado en cada pestaña, con la API del SIRE o —nuevo y opcional— con el botón **«Copiar comprobantes del SIRE al Registro»** (`js/copiar-sire.js`), pensado para cuando aún no hay nada en ContaSis. La copia conserva el desglose DG/DGNG/DNG (`cmp` en los comprobantes normalizados; las cargas anteriores a este cambio no lo tienen y se copian con la base completa en DG).
+- **Excel para ContaSis**: con registro de ContaSis cargado exporta solo los comprobantes que faltan en él; con el registro vacío exporta todos los del SIRE. Los que ya están en ContaSis se marcan «ya en ContaSis» y no exigen cuenta/glosa.
+- Al volver a «Registro de Compras» se abre sola el período guardado (mes anterior si tiene compras; si no, el más reciente).

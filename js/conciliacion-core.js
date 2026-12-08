@@ -88,6 +88,9 @@ function mkRec(mod,f){
     r.noGrav=g('noGrav');
   }
   r.otros=g('isc')+g('icbper')+g('otros');
+  /* desglose original (para copiar el SIRE al Registro sin perder la clasificación DG/DGNG/DNG) */
+  r.cmp=(mod==='ventas')?{expo:g('expo'),base:g('base')+g('dscBase')+g('biIvap'),igv:g('igv')+g('dscIgv')+g('ivap'),exo:g('exo'),ina:g('ina'),isc:g('isc'),icbper:g('icbper'),otros:g('otros')}
+    :{biDG:g('biDG'),igvDG:g('igvDG'),biDGNG:g('biDGNG'),igvDGNG:g('igvDGNG'),biDNG:g('biDNG'),igvDNG:g('igvDNG'),noGrav:g('noGrav'),isc:g('isc'),icbper:g('icbper'),otros:g('otros')};
   var hasTot=f.total!=null&&String(f.total).trim()!=='';
   r.total=hasTot?g('total'):r.base+r.igv+r.noGrav+r.otros;
   r.totCalc=!hasTot;
