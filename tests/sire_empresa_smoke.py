@@ -61,6 +61,8 @@ with sync_playwright() as p:
     ctx.route("https://bninshfcenjsiuyhzyja.supabase.co/functions/**", fn)
     BD["lmi_empresas"] += [{"id": "e1", "ruc": RUC, "razon_social": "EMPRESA A"}, {"id": "e2", "ruc": RUC2, "razon_social": "EMPRESA B"}]
     BD["lmi_miembros"] += [{"empresa_id": "e1", "user_id": "u1", "rol": "admin"}, {"empresa_id": "e2", "user_id": "u1", "rol": "admin"}]
+    BD["lmi_tickets"] += [{"id": "ta", "empresa_id": "e1", "num_ticket": "TICKET-AAA-111", "libro": "compras", "periodo": "202611", "estado": "terminado", "created_at": "2026-12-08T10:00:00Z"},
+                          {"id": "tb", "empresa_id": "e2", "num_ticket": "TICKET-BBB-222", "libro": "compras", "periodo": "202611", "estado": "terminado", "created_at": "2026-12-08T10:00:00Z"}]
     pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.SireSync && typeof render==='function' && DB")
     pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
     pg.evaluate(f"(()=>{{const b=JSON.parse(JSON.stringify(DB.empresas['{RUC}']));b.ruc='{RUC2}';b.nombre='EMPRESA B';DB.empresas['{RUC2}']=b;}})()")
@@ -74,7 +76,10 @@ with sync_playwright() as p:
     check(pg.evaluate("document.querySelector('#view button.p').disabled")==False and "Sincronizando" not in pg.inner_text("#view"), "empresa B: el botón no queda en «Sincronizando…» por el proceso de A")
     pg.wait_for_timeout(600)
     check(pg.inner_text("#sy_log_compras").strip()=="", "empresa B sigue sin mensajes del proceso de A")
-    pg.evaluate(f"DB.activa='{RUC}';render()"); pg.wait_for_timeout(500)
+    tk = pg.inner_text("#view")
+    check("TICKET-BBB-222" in tk and "TICKET-AAA-111" not in tk, "empresa B: la lista de tickets es la de B, no la de A")
+    pg.evaluate(f"DB.activa='{RUC}';render()"); pg.wait_for_timeout(900)
+    check("TICKET-AAA-111" in pg.inner_text("#view") and "TICKET-BBB-222" not in pg.inner_text("#view"), "al volver a A, vuelven los tickets de A")
     t = pg.inner_text("#sy_log_compras")
     check("Cambiaste de empresa" in t, "al volver a A, su bitácora explica que la espera se detuvo y no se cargó nada")
     check("Sincronizando" not in pg.inner_text("#view"), "A ya no figura ocupada")

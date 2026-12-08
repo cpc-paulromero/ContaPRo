@@ -67,7 +67,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
       const m = await Cloud.select('lmi_miembros', `select=empresa_id,rol&user_id=eq.${Cloud.user.id}`) || [];
       st.roles = {}; m.forEach((x) => { st.roles[x.empresa_id] = x.rol; });
       st.cred = null; st.tickets = [];
-      const c = cloudEmp();
+      const c = cloudEmp(); st.paraEmp = c ? c.id : null;   // empresa a la que pertenecen las credenciales y tickets cargados
       if (c) {
         if (puedeEditar()) { const r = await Cloud.rpc('lmi_credenciales_estado', { p_empresa: c.id }); st.cred = Array.isArray(r) ? r[0] : r; }
         st.tickets = await Cloud.select('lmi_tickets', `select=*&empresa_id=eq.${c.id}&order=created_at.desc&limit=30`) || [];
@@ -144,6 +144,10 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     }
     if (!st.cargado && !st.cargando) setTimeout(() => refrescar(), 0);
     const e = emp(), c = cloudEmp();
+    if (st.cargado && (c ? c.id : null) !== (st.paraEmp || null)) {   // se cambió de empresa: credenciales y tickets eran de la anterior
+      st.cred = null; st.tickets = [];
+      if (!st.cargando) setTimeout(() => refrescar(), 0);
+    }
     let h = `<div class="card"><h2>Cuenta en la nube</h2><div class="row" style="align-items:center"><span>Sesión: <b>${esc(Cloud.user ? Cloud.user.email : '')}</b></span>
       <button class="b" onclick="SireSync.salir()">Cerrar sesión</button><button class="b" onclick="SireSync.recargar()">Actualizar</button></div>
       ${st.cargando ? '<p class="muted small">Cargando datos de la nube…</p>' : ''}${st.err ? `<div class="msg m-err">${esc(st.err)}</div>` : ''}</div>`;
