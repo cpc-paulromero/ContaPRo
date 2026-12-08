@@ -142,3 +142,11 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **Registro de Compras/Ventas de la app** (`e.bases`): se alimenta con el TXT del SIRE/PLE cargado en cada pestaña, con la API del SIRE o —nuevo y opcional— con el botón **«Copiar comprobantes del SIRE al Registro»** (`js/copiar-sire.js`), pensado para cuando aún no hay nada en ContaSis. La copia conserva el desglose DG/DGNG/DNG (`cmp` en los comprobantes normalizados; las cargas anteriores a este cambio no lo tienen y se copian con la base completa en DG).
 - **Excel para ContaSis**: con registro de ContaSis cargado exporta solo los comprobantes que faltan en él; con el registro vacío exporta todos los del SIRE. Los que ya están en ContaSis se marcan «ya en ContaSis» y no exigen cuenta/glosa.
 - Al volver a «Registro de Compras» se abre sola el período guardado (mes anterior si tiene compras; si no, el más reciente).
+
+## Reorganización por fases (Fase 1 hecha: «Fuentes» y período global)
+- **Período de trabajo global** (selector «Período» del encabezado, se recuerda en el navegador): lo usan Fuentes, Registro de Compras y Registro de Ventas.
+- **Pestaña «Fuentes»**: cuatro tarjetas (SIRE Compras/Ventas y ContaSis Compras/Ventas), cada una con «Cargar archivo»; las del SIRE además con «Sincronizar con SUNAT (API SIRE)». Cada fuente se guarda por separado (`cx|AAAAMM|<mod>.sire|erp`).
+- La sincronización por API sigue alimentando el Registro y ahora también guarda la fuente SIRE de Fuentes.
+- «Registro de Compras» y «Registro de Ventas» ya no cargan archivos; se alimentan de la API, de «Copiar comprobantes del SIRE al Registro» o de lo ya guardado.
+- Lo ya guardado en el Registro desde el SIRE se puede pasar a la fuente SIRE con un botón (solo si todo lo de ese período viene del SIRE).
+- Siguen: Fase 2 (Compras unificada), Fase 3 (Ajustes/Impuestos/Ventas), Fase 4 (Inicio con semáforo y logo).

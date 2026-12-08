@@ -72,6 +72,8 @@ img,svg,canvas{max-width:100%}
   main{padding:14px 14px 70px}
   nav{padding:8px 14px 0}
 }
+header .emp input[type=month]{padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#111;font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 @media (max-width:640px){
   .card h2,.msg{overflow-wrap:anywhere}
   body{font-size:15px}
@@ -129,6 +131,7 @@ img,svg,canvas{max-width:100%}
   <button id="cloudStat" class="b" type="button" onclick="A.tab('sire')" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.35);font-size:12px">Modo local · los archivos no salen del navegador</button>
   <button id="btnSalir" class="b" type="button" onclick="A.salir()" style="display:none;background:transparent;color:#fff;border-color:rgba(255,255,255,.35);font-size:12px">Cerrar sesión</button>
   <div class="emp"><span>Empresa:</span><select id="selEmp" onchange="A.setEmp(this.value)"></select></div>
+  <div class="emp"><span>Período:</span><input type="month" id="perG" onchange="A.setPer(this.value)" title="Período de trabajo: lo usan Fuentes, Compras y Ventas"></div>
 </header>
 <nav id="tabs"></nav>
 <main id="view"></main>
@@ -657,6 +660,11 @@ function proponer(c){
 let P=null;           // {anio,mes,archivo,comps,total txt, adqRuc}
 let TAB='emp';
 const A={};
+let PER=(()=>{try{const v=localStorage.getItem('lmi_per');if(/^\d{4}-\d{2}$/.test(v))return v;}catch(e){}const d=new Date(),m=d.getMonth()||12,a=d.getMonth()?d.getFullYear():d.getFullYear()-1;return a+'-'+String(m).padStart(2,'0');})();
+window.perGlobal=()=>PER;
+const perAM=()=>PER.split('-').map(Number);
+A.setPer=v=>{if(!/^\d{4}-\d{2}$/.test(v||''))return;PER=v;try{localStorage.setItem('lmi_per',v);}catch(e){}
+  const [a,m]=perAM();P=null;A.repC=null;if(emp()&&baseDe(emp(),a,m)&&baseDe(emp(),a,m).compras.length)abrirPeriodo(a,m);render();};
 A.salir=()=>{if(window.SireSync)SireSync.salir();};
 
 function mesLabel(a,m){return MESES[m-1]+' '+a;}
@@ -844,10 +852,8 @@ async function cargarTipo(tipo,files,modo,aSel,mSel){
   }catch(err){console.error(err);toast(err.message,'err');}
 }
 const modoDe=n=>(document.querySelector(`input[name=${n}]:checked`)||{}).value||'sumar';
-A.cargar=async()=>{const fs=[...$('#fComp').files];if(!fs.length)return toast('Elige uno o más archivos del Registro de Compras (.txt, .zip o .xlsx).','err');await cargarTipo('compras',fs,modoDe('modoComp'),+$('#pAnio').value,+$('#pMes').value);};
 A.cargarHist=async tipo=>{const fs=[...$(tipo==='compras'?'#fReg':'#fDia').files];if(!fs.length)return toast('Elige uno o más archivos.','err');await cargarTipo(tipo,fs,modoDe(tipo==='compras'?'modoReg':'modoDia'),+$('#hAnio').value,+$('#hMes').value);};
-A.cargarVentas=async()=>{const fs=[...$('#fVta').files];if(!fs.length)return toast('Elige uno o más archivos del Registro de Ventas (.txt PLE 14.1 / SIRE RVIE o .zip).','err');await cargarTipo('ventas',fs,modoDe('modoVta'),0,0);};
-A.abrirGuardado=()=>{const a=+$('#pAnio').value,m=+$('#pMes').value;
+A.abrirGuardado=()=>{const [a,m]=perAM();
   if(!abrirPeriodo(a,m))return toast(`No hay compras guardadas en ${mesLabel(a,m)}. Carga el archivo o elige otro período.`,'err');
   A.repC=null;render();toast(`Período ${mesLabel(a,m)} abierto desde la memoria.`);};
 A.abrirPer=(a,m)=>{if(abrirPeriodo(a,m)){TAB='proc';render();}};
@@ -934,12 +940,12 @@ function cardCopiarSire(mod){
   const e=emp();if(!e||!window.Cruce||!Cruce.almacen||!window.CopSire)return '';
   const T=mod==='compras'?'Compras':'Ventas';
   let h=`<div class="card" id="cardCopiar_${mod}"><h2>Copiar comprobantes del SIRE al Registro de ${T} <span class="muted small">(opcional)</span></h2>
-   <p class="muted small">Las dos fuentes siguen <b>separadas</b>: el SIRE (${mod==='compras'?'RCE':'RVIE'}) se carga en <b>Conciliación SIRE → Fuentes</b> y el registro exportado de ContaSis también; el cruce entre ambos no cambia. Este botón es solo para cuando <b>todavía no registraste nada en ContaSis</b> y quieres trabajar directamente con lo que trae el SIRE: vuelca esos comprobantes al Registro de ${T} de la app.</p>`;
+   <p class="muted small">Las dos fuentes siguen <b>separadas</b>: el SIRE (${mod==='compras'?'RCE':'RVIE'}) se carga en <b>Fuentes</b> (por API o archivo) y el registro exportado de ContaSis también; el cruce entre ambos no cambia. Este botón es solo para cuando <b>todavía no registraste nada en ContaSis</b> y quieres trabajar directamente con lo que trae el SIRE: vuelca esos comprobantes al Registro de ${T} de la app.</p>`;
   if(!Cruce.almacen.asegurar())return h+`<p class="muted small">Cargando el SIRE guardado…</p></div>`;
   const cs=Cruce.almacen.cargas(mod,'sire').sort((a,b)=>a.periodo<b.periodo?1:-1);
-  if(!cs.length)return h+`<div class="msg m-info">No hay SIRE de ${T.toLowerCase()} cargado en Conciliación SIRE → Fuentes. (Si cargaste el TXT del SIRE directamente en este módulo, ya está en el Registro y no necesitas copiar nada.)</div></div>`;
+  if(!cs.length)return h+`<div class="msg m-info">No hay SIRE de ${T.toLowerCase()} cargado en <b>Fuentes</b>. (Si lo sincronizaste con la API antes de este cambio, ya está en el Registro: en Fuentes puedes usarlo también como fuente SIRE.)</div></div>`;
   h+=`<div class="row"><div style="min-width:0;max-width:100%"><label>Período del SIRE</label><select id="cpPer_${mod}" style="max-width:100%;width:100%">`+cs.map(c=>{const a=+c.periodo.slice(0,4),m=+c.periodo.slice(4),b=baseDe(e,a,m);
-    return `<option value="${c.periodo}">${mesLabel(a,m)} · ${c.rows.length} comprobantes en el SIRE · ${b?b[mod].length:0} ya en el Registro</option>`;}).join('')+`</select></div>
+    return `<option value="${c.periodo}" ${c.periodo===PER.replace('-','')?'selected':''}>${mesLabel(a,m)} · ${c.rows.length} comprobantes en el SIRE · ${b?b[mod].length:0} ya en el Registro</option>`;}).join('')+`</select></div>
    <button class="b p" onclick="A.copiarSire('${mod}')">Copiar comprobantes del SIRE al Registro de ${T}</button></div></div>`;
   return h;
 }
@@ -992,8 +998,8 @@ function vCargasHist(e){
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
   let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
-   <p class="muted small">Módulo independiente: carga uno o varios TXT (<b>PLE 14.1 · 140100</b> o <b>SIRE RVIE · 140400</b>, también en .zip). Cada archivo va a su período según su nombre, se guarda al instante y los comprobantes repetidos (mismo cliente + tipo + serie + número) se fusionan en uno solo. Por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después.</p>
-   <div class="row"><div><label>Registro de ventas (.txt o .zip) — varios a la vez</label><input type="file" id="fVta" multiple accept=".txt,.zip"></div>${modoRadios('modoVta')}<button class="b p" onclick="A.cargarVentas()">Cargar ventas</button></div></div>`;
+   <p class="muted small">Las cargas se hacen en <b>Fuentes</b> (SIRE RVIE por API o archivo, y registro de ContaSis). Aquí queda el Registro de Ventas de la app: por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después. Si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
+   <div class="row"><button class="b" onclick="A.tab('fuentes')">Ir a Fuentes</button></div></div>`;
   const per=[];for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].ventas.length)per.push([+a,+m]);
   per.sort((x,y)=>y[0]*100+y[1]-x[0]*100-x[1]);
   if(!per.length)return h+`<div class="card"><p class="muted">Todavía no hay ventas guardadas.</p></div>`;
@@ -1453,15 +1459,16 @@ async function stgInfo(){
 }
 
 /* ================= vistas ================= */
-const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['detr','Detracciones'],['r4','Renta 4.ª categoría'],['maest','Datos maestros'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
+const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['fuentes','Fuentes'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['detr','Detracciones'],['r4','Renta 4.ª categoría'],['maest','Datos maestros'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
 let RENDER_EMP;
 function render(){
   if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   $('#tabs').innerHTML=TABS.map(([k,l])=>{const ns=k==='ssco'?sscoComps().filter(c=>!c.sscoReinc).length:0;return `<button class="${TAB===k?'on':''}" ${ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${ns?' ('+ns+')':''}</button>`;}).join('');
   {const nv=$('#tabs'),on=nv&&nv.querySelector('.on');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=Math.max(0,on.offsetLeft-(nv.clientWidth-on.offsetWidth)/2);}   // en celular el menú se desliza: deja visible la pestaña activa
+  {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={emp:vEmp,hist:vHist,proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
@@ -1519,17 +1526,14 @@ function datalist(e){
 function vProc(){
   const e=emp();if(!e)return sinEmpresa();
   if(!P){const hoy=new Date(),pv=[hoy.getMonth()?hoy.getFullYear():hoy.getFullYear()-1,hoy.getMonth()||12];   // al volver a entrar, abre solo el período guardado (mes anterior si tiene compras; si no, el más reciente)
-    let pr=baseDe(e,pv[0],pv[1])&&baseDe(e,pv[0],pv[1]).compras.length?pv:null;
+    const pg=perAM();let pr=baseDe(e,pg[0],pg[1])&&baseDe(e,pg[0],pg[1]).compras.length?pg:(baseDe(e,pv[0],pv[1])&&baseDe(e,pv[0],pv[1]).compras.length?pv:null);
     if(!pr)for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].compras.length&&(!pr||+a*100+ +m>pr[0]*100+pr[1]))pr=[+a,+m];
     if(pr)abrirPeriodo(pr[0],pr[1]);}
   const hoy=new Date();const an=P?P.anio:hoy.getFullYear(),me=P?P.mes:(hoy.getMonth()||12);
   let h=`<div class="card"><h2>Registro de Compras — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>`;
   if(!e.plan.length)h+=`<div class="msg m-warn">Esta empresa no tiene plan de cuentas cargado: no se podrán validar las cuentas ni ofrecer la lista. Cárgalo en <b>Histórico y reglas</b>.</div>`;
-  h+=`<div class="row"><div><label>Ejercicio</label><input type="number" id="pAnio" value="${an}" style="width:90px"></div>
-   <div><label>Mes</label><select id="pMes">${MESES.map((m,i)=>`<option value="${i+1}" ${i+1===me?'selected':''}>${pad(i+1,2)} · ${m}</option>`).join('')}</select></div>
-   <div><label>Registro de Compras: TXT PLE 080100 / SIRE 080400 / propuesta SIRE, ZIP o Excel — varios a la vez</label><input type="file" id="fComp" multiple accept=".txt,.zip,.xlsx"></div>${modoRadios('modoComp')}<button class="b p" onclick="A.cargar()">Cargar y guardar</button></div>
-   <div class="row" style="margin-top:6px"><button class="b" onclick="A.abrirGuardado()">Abrir el período guardado (Ejercicio y Mes de arriba)</button><button class="b d" onclick="A.limpiarBase('compras',+$('#pAnio').value,+$('#pMes').value)">Limpiar compras guardadas de ese período</button></div>
-   <p class="muted small">La app reconoce el tipo de archivo por su nombre oficial (<i>LE + RUC + período + código de libro</i>), toma el período de ahí y verifica que el RUC sea el de la empresa activa. Un archivo de ventas o diario aquí se rechaza. Los archivos se <b>guardan al instante</b> en la memoria del período y se <b>acumulan</b>: si cargas más archivos del mismo mes, se suman y los comprobantes repetidos (RUC + tipo + serie + número) se fusionan en uno solo. Lo que ya decidiste (cuentas, incluir/excluir) se conserva.</p></div>`;
+  h+=`<p class="muted small">Período de trabajo: <b>${mesLabel(...perAM())}</b> (se cambia arriba, en el encabezado). Aquí se revisa y completa lo que vas a exportar a ContaSis. Las cargas ya no se hacen aquí: el SIRE (por API o archivo) y el registro de ContaSis se cargan en <b>Fuentes</b>; si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
+   <div class="row"><button class="b" onclick="A.abrirGuardado()">Abrir el período guardado</button><button class="b d" onclick="A.limpiarBase('compras',...perAM())">Limpiar compras guardadas de ese período</button><button class="b" onclick="A.tab('fuentes')">Ir a Fuentes</button></div></div>`;
   h+=vRepC();
   h+=cardCopiarSire('compras');
   h+=vAlertaSsco();

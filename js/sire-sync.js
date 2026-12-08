@@ -297,6 +297,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     if (!files.length) throw new Error('SUNAT no entregó archivos para este ticket.');
     log(libro, 'Procesando en la app…');
     await cargarTipo(libro, files, 'sumar', anio, mes);
+    if (window.Cruce && Cruce.cargarArchivo) for (const f of files) { try { await Cruce.cargarArchivo(libro, 'sire', f, true); } catch (er) { log(libro, `Aviso: no se pudo guardar ${f.name} como fuente SIRE de Fuentes (${er.message}).`, 'warn'); } }
     log(libro, `✔ ${LIBROS[libro]} ${t.periodo} cargado en ${e.nombre}.`, 'ok');
     await cargarTickets();
   }

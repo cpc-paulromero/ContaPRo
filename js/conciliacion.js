@@ -6,11 +6,11 @@
   'use strict';
   const C = window.Concil;
   const Cr = window.Cruce = {};
-  const SUB = [['fuentes', 'Fuentes'], ['cruce', 'Conciliación'], ['acum', 'Acumulados'], ['corr', 'Correlativos']];
+  const SUB = [['cruce', 'Conciliación'], ['acum', 'Acumulados'], ['corr', 'Correlativos']];
   const MODS = { compras: 'Compras (ERP vs. RCE SIRE)', ventas: 'Ventas (ERP vs. RVIE SIRE)' };
   const ORIG = { erp: 'ERP (PLE de Contasis)', sire: 'SIRE (SUNAT)' };
   const ST = { ok: ['Coincide', 'b-ok'], dif: ['Con diferencias', 'b-warn'], sys: ['Solo en ERP', 'b-err'], sire: ['Solo en SIRE', 'b-err'], nc: ['NC del SIRE sin ERP (alerta)', 'b-err'], ncsin: ['NC sin alerta', 'b-warn'] };
-  const S = { sub: 'fuentes', mod: 'compras', per: '', filtro: 'todos', cargados: {}, cargando: {} };
+  const S = { sub: 'cruce', mod: 'compras', per: '', filtro: 'todos', cargados: {}, cargando: {} };
   const OPT0 = { tol: 0.01, tolIgv: 0.05, absNC: true };
 
   /* ---------- almacenamiento local ---------- */
@@ -113,11 +113,17 @@
 
   /* ---------- carga de fuentes ---------- */
   Cr.cargar = async (mod, orig) => {
-    const e = emp(), inp = document.getElementById(`cx_${mod}_${orig}`), f = inp && inp.files[0];
+    const inp = document.getElementById(`cx_${mod}_${orig}`), f = inp && inp.files[0];
     if (!f) return toast('Elige un archivo.', 'err');
+    return Cr.cargarArchivo(mod, orig, f, false);
+  };
+  /* carga un archivo (SIRE o ContaSis) a su fuente; silent=true (sincronización API) reemplaza sin preguntar y no abre pantallas */
+  Cr.cargarArchivo = async (mod, orig, f, silent) => {
+    const e = emp();
     try {
       const tabular = orig === 'erp' && /\.(xlsx|csv)$/i.test(f.name);
-      const text = tabular ? '' : await leerTexto(f); let res, per, rucs;
+      let text = tabular ? '' : await leerTexto(f); let res, per, rucs;
+      if (orig === 'sire' && mod === 'compras' && /^\d{8,11}\|/.test(text) && typeof SIRE_HEAD !== 'undefined') text = SIRE_HEAD.join('|') + '\n' + text;   /* propuesta sin cabecera */
       if (tabular) {
         /* registro del sistema contable en Excel/CSV: cabeceras alternativas (solo aquí, no en el SIRE) */
         let aoa;
@@ -134,24 +140,32 @@
         per = nm ? nm.periodo : Object.keys(res.periodos).sort((a, b) => res.periodos[b] - res.periodos[a])[0]; rucs = nm ? [nm.ruc] : [];
       }
       if (rucs.length && rucs.some((r) => r !== e.ruc)) return toast(`El archivo es del RUC ${rucs.join(', ')} y la empresa activa es ${e.ruc}. No se cargó.`, 'err');
-      if (!per) { per = (document.getElementById('cxPer') || {}).value; per = per ? per.replace('-', '') : ''; }
+      if (!per) { per = (window.perGlobal ? perGlobal() : ''); per = per ? per.replace('-', '') : ''; }
       if (!/^\d{6}$/.test(per)) return toast('No pude detectar el período del archivo.', 'err');
       if (!res.rows.length) return toast('El archivo no tiene comprobantes (' + res.bad + ' filas descartadas).', 'err');
       const clave = `cx|${per}|${mod}.${orig}`, previo = (datos() || {})[clave];
-      if (previo) {
+      if (previo && !silent) {
         const p = C.previewDiff(mod, previo.rows, res.rows);
         if (!(await ask(`Ya hay una carga de ${perTxt(per)} (${previo.fileName}). Al reemplazarla: ${p.nuevos} nuevos, ${p.cambios} cambiados, ${p.iguales} iguales y ${p.ausentes} que ya no estarían.`, 'Reemplazar'))) return;
       }
       await escribir(e.ruc, clave, { fileName: f.name, loadedAt: Date.now(), n: res.rows.length, rows: res.rows });
-      toast(`${ORIG[orig]}: ${res.rows.length} comprobantes de ${perTxt(per)} cargados` + (res.bad ? ` (${res.bad} filas descartadas)` : '') + '.'); S.per = per; render();
-    } catch (er) { console.error(er); toast('No se pudo cargar: ' + er.message, 'err'); }
+      if (!silent) { toast(`${ORIG[orig]}: ${res.rows.length} comprobantes de ${perTxt(per)} cargados` + (res.bad ? ` (${res.bad} filas descartadas)` : '') + '.'); S.per = per; render(); }
+    } catch (er) { console.error(er); if (!silent) toast('No se pudo cargar: ' + er.message, 'err'); else throw er; }
   };
+  Cr.migrar = async (mod) => {
+    const e = emp(), pg = perGlobal().replace('-', ''), b = baseDe(e, +pg.slice(0, 4), +pg.slice(4));
+    if (!window.CopSire || !CopSire.soloSire(b, mod)) return toast('Ese período no se puede migrar automáticamente.', 'err');
+    const rows = b[mod].map((o) => CopSire.recDeFila(mod, o));
+    await escribir(e.ruc, `cx|${pg}|${mod}.sire`, { fileName: 'Registro de la app (migrado del SIRE)', loadedAt: Date.now(), n: rows.length, rows });
+    toast(`${rows.length} comprobantes guardados como fuente SIRE de ${perTxt(pg)}.`); render();
+  };
+  Cr.vistaFuentes = () => { const e = emp(); if (!e) return sinEmpresa(); if (!ensure()) return '<div class="card muted">Cargando fuentes…</div>'; return vFuentes(e); };
   Cr.quitar = async (clave) => { const e = emp(); if (await ask('¿Quitar esta carga de la conciliación?')) { await escribir(e.ruc, clave, undefined); render(); } };
 
   /* ---------- vistas ---------- */
   function modSel() { return `<div class="row"><div><label>Registro</label><select onchange="Cruce.setMod(this.value)">${Object.keys(MODS).map((m) => `<option value="${m}" ${S.mod === m ? 'selected' : ''}>${MODS[m]}</option>`).join('')}</select></div></div>`; }
   Cr.setMod = (m) => { S.mod = m; S.per = ''; S.filtro = 'todos'; render(); };
-  Cr.setSub = (s) => { S.sub = s; render(); };
+  Cr.setSub = (s) => { if (s === 'fuentes') { A.tab('fuentes'); return; } S.sub = s; render(); };
   Cr.setPer = (p) => { S.per = p; render(); };
   Cr.setFiltro = (f) => { S.filtro = f; render(); };
 
@@ -164,16 +178,21 @@
   };
 
   function vFuentes(e) {
-    const d = new Date(), pd = new Date(d.getFullYear(), d.getMonth() - 1, 1), pv = pd.getFullYear() + '-' + String(pd.getMonth() + 1).padStart(2, '0');
-    let h = `<div class="card"><h2>Fuentes de la conciliación — ${esc(e.nombre)}</h2>
-      <p class="muted small">Carga por período el registro del ERP (PLE 8.1 / 14.1 exportado de Contasis en .txt o .zip, o el registro en Excel/CSV; en Excel/CSV las cabeceras pueden variar y se reconocen por su nombre) y la propuesta del SIRE (RCE / RVIE). El período se toma del archivo; si no lo trae, se usa el de abajo. Cada carga se guarda por empresa y no altera la exportación de Compras a Contasis.</p>
-      <div class="row"><div><label>Período si el archivo no lo indica</label><input type="month" id="cxPer" value="${pv}"></div></div></div>`;
-    for (const mod of Object.keys(MODS)) {
-      h += `<div class="card"><h2>${MODS[mod]}</h2><div class="row">` + ['erp', 'sire'].map((o) => `<div><label>${ORIG[o]}</label><input type="file" id="cx_${mod}_${o}" accept="${o === 'erp' ? '.txt,.zip,.xlsx,.csv' : '.txt,.csv,.zip'}"> <button class="b p" onclick="Cruce.cargar('${mod}','${o}')">Cargar</button></div>`).join('') + `</div>`;
-      const all = ['erp', 'sire'].flatMap((o) => cargas(mod, o).map((c) => Object.assign(c, { o })));
-      h += all.length ? `<table><tr><th>Período</th><th>Origen</th><th>Archivo</th><th class="n">Comprobantes</th><th>Cargado</th><th></th></tr>` + all.sort((a, b) => a.periodo < b.periodo ? 1 : -1).map((c) => `<tr><td>${perTxt(c.periodo)}</td><td>${ORIG[c.o]}</td><td>${esc(c.fileName)}</td><td class="n">${c.rows.length}</td><td class="small">${new Date(c.loadedAt).toLocaleString('es-PE')}</td><td><button class="b d" onclick="Cruce.quitar('${c.clave}')">Quitar</button></td></tr>`).join('') + `</table>` : '<p class="muted small">Sin cargas todavía.</p>';
-      h += `</div>`;
+    const pg = (window.perGlobal ? perGlobal() : '').replace('-', ''), a = +pg.slice(0, 4), m = +pg.slice(4);
+    let h = `<div class="card"><h2>Fuentes — ${esc(e.nombre)} · ${perTxt(pg)}</h2>
+      <p class="muted small">Todas las cargas en un solo lugar y cada fuente se guarda <b>por separado</b>: el <b>SIRE</b> (sincronizado con SUNAT o desde archivo RCE/RVIE) y el registro exportado de <b>ContaSis</b> (PLE 8.1 / 14.1 en .txt o .zip, o Excel/CSV; en Excel/CSV las cabeceras pueden variar y se reconocen por su nombre). El período se toma del archivo; si no lo trae, se usa el período de trabajo del encabezado. El cruce de ambas fuentes se hace en <b>Conciliación SIRE</b> y no cambia.</p></div><div class="grid2">`;
+    for (const mod of ['compras', 'ventas']) for (const o of ['sire', 'erp']) {
+      const c = cargas(mod, o).find((x) => x.periodo === pg), T = mod === 'compras' ? 'Compras' : 'Ventas';
+      h += `<div class="card"><h2>${o === 'sire' ? 'SIRE' : 'ContaSis'} · ${T}</h2>` +
+        (c ? `<div class="msg m-ok">✔ ${c.rows.length} comprobantes de ${perTxt(pg)}<div class="small">${esc(c.fileName)} · ${new Date(c.loadedAt).toLocaleString('es-PE')}</div></div>` : `<div class="msg m-warn">Sin cargar para ${perTxt(pg)}</div>`) +
+        `<div class="row"><div style="min-width:0"><label>${o === 'sire' ? (mod === 'compras' ? 'Archivo SIRE RCE' : 'Archivo SIRE RVIE') + ' (.txt, .csv o .zip)' : 'Registro de ContaSis (.txt, .zip, .xlsx o .csv)'}</label><input type="file" id="cx_${mod}_${o}" accept="${o === 'erp' ? '.txt,.zip,.xlsx,.csv' : '.txt,.csv,.zip'}"></div><button class="b p" onclick="Cruce.cargar('${mod}','${o}')">Cargar archivo</button></div>` +
+        (o === 'sire' ? `<div class="row" style="margin-top:6px"><button class="b" onclick="A.tab('sire')">Sincronizar con SUNAT (API SIRE)</button></div>` : '') +
+        (o === 'sire' && !c && window.CopSire && CopSire.soloSire(baseDe(e, a, m), mod) ? `<div class="row" style="margin-top:6px"><button class="b" onclick="Cruce.migrar('${mod}')">Usar como fuente SIRE lo ya guardado en el Registro de ${T}</button></div><p class="muted small">Ese período ya tiene ${baseDe(e, a, m)[mod].length} comprobantes del SIRE en el Registro; esto los guarda también como fuente SIRE para el cruce (no borra nada).</p>` : '') +
+        `</div>`;
     }
+    h += `</div>`;
+    const all = ['compras', 'ventas'].flatMap((mod) => ['erp', 'sire'].flatMap((o) => cargas(mod, o).map((c) => Object.assign(c, { o, mod }))));
+    h += `<div class="card"><h2>Cargas guardadas</h2>` + (all.length ? `<div class="scroll"><table><tr><th>Período</th><th>Registro</th><th>Origen</th><th>Archivo</th><th class="n">Comprobantes</th><th>Cargado</th><th></th></tr>` + all.sort((x, y) => x.periodo < y.periodo ? 1 : -1).map((c) => `<tr><td>${perTxt(c.periodo)}</td><td>${MODS[c.mod]}</td><td>${ORIG[c.o]}</td><td>${esc(c.fileName)}</td><td class="n">${c.rows.length}</td><td class="small">${new Date(c.loadedAt).toLocaleString('es-PE')}</td><td><button class="b d" style="padding:2px 8px" onclick="Cruce.quitar('${c.clave}')">Quitar</button></td></tr>`).join('') + `</table></div>` : '<p class="muted small">Todavía no hay cargas.</p>') + `</div>`;
     const o = opciones();
     h += `<div class="card"><h2>Opciones del cruce</h2><div class="row"><div><label>Tolerancia (S/)</label><input id="cxTol" value="${o.tol}" style="width:80px"></div><div><label>Tolerancia IGV/total en Compras (S/)</label><input id="cxTolI" value="${o.tolIgv}" style="width:80px"></div>
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cxAbs" ${o.absNC ? 'checked' : ''}> Comparar notas de crédito en valor absoluto</label><button class="b" onclick="Cruce.guardarOpc()">Guardar</button></div></div>`;

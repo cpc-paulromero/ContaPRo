@@ -36,3 +36,18 @@ test('copiar ventas: columnas del Registro de Ventas', () => {
   const r = C.mkRec('ventas', { tipo: '1', serie: 'F001', numero: '1', ndoc: '20100049181', nombre: 'CLI', fecha: '2026-11-05', total: '118', base: '100', igv: '18', moneda: 'PEN' });
   const f = CS.filaVenta(r); assert.equal(f.tipo, '01'); assert.equal(f.bi, '100.00'); assert.equal(f.igv, '18.00'); assert.equal(f.total, '118.00'); assert.equal(f.fecha, '05/11/2026'); assert.equal(f.ruc, '20100049181');
 });
+test('migrar: lo guardado en el Registro (SIRE) vuelve a ser comprobante normalizado idéntico', () => {
+  const res = C.parseSIRE(txt, 'compras');
+  for (const r of res.rows) {
+    const fila = CS.filaCompra(r, RUC, '202611'), r2 = CS.recDeFila('compras', fila);
+    assert.equal(C.keyOf('compras', r2), C.keyOf('compras', r)); assert.equal(r2.total, r.total); assert.equal(r2.base, r.base); assert.equal(r2.igv, r.igv); assert.equal(r2.fecha, r.fecha);
+  }
+  const v = C.mkRec('ventas', { tipo: '1', serie: 'F001', numero: '1', ndoc: '20100049181', fecha: '2026-11-05', total: '118', base: '100', igv: '18' });
+  const v2 = CS.recDeFila('ventas', CS.filaVenta(v)); assert.equal(C.keyOf('ventas', v2), C.keyOf('ventas', v)); assert.equal(v2.total, 118);
+});
+test('soloSire: solo si todo lo guardado viene del SIRE', () => {
+  const b = (f) => ({ compras: [{}], log: f.map((x) => ({ tipo: 'compras', fuente: x })) });
+  assert.equal(CS.soloSire(b(['SIRE RCE (libro 080400)']), 'compras'), true);
+  assert.equal(CS.soloSire(b(['SIRE RCE (libro 080400)', 'PLE 8.1 (libro 080100)']), 'compras'), false);
+  assert.equal(CS.soloSire(null, 'compras'), false);
+});

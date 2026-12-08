@@ -52,6 +52,20 @@
     for (const c of comps) (erpSet.has(CS.llaveComp(c)) ? ya : lista).push(c);
     return { lista, yaEnErp: ya, modo: 'faltantes' };
   };
+
+  /* fila del Registro de la app → comprobante normalizado (para guardar lo ya cargado como fuente SIRE) */
+  CS.recDeFila = function (mod, o) {
+    const K = C(), g = (k) => (o[k] == null ? '' : o[k]);
+    if (mod === 'ventas') return K.mkRec('ventas', { tipo: g('tipo'), serie: g('serie'), numero: g('nro'), tdoc: g('tdoc'), ndoc: g('ruc'), nombre: g('rs'), fecha: g('fecha'),
+      expo: g('expo'), base: g('bi'), igv: g('igv'), exo: g('exo'), ina: g('inaf'), isc: g('isc'), icbper: g('icbper'), otros: g('otros'), total: g('total'), moneda: g('moneda'), tc: g('tc') });
+    return K.mkRec('compras', { tipo: g('tipo cp/doc.'), serie: g('serie del cdp'), numero: g('nro cp o doc. nro inicial (rango)'), numFin: g('nro final (rango)'), fecha: g('fecha de emisión'),
+      tdoc: g('tipo doc identidad'), ndoc: g('nro doc identidad'), nombre: g('apellidos nombres/ razón social') || g('apellidos nombres/ razon social'), moneda: g('moneda'), tc: g('tipo de cambio'),
+      biDG: g('bi gravado dg'), igvDG: g('igv / ipm dg'), biDGNG: g('bi gravado dgng'), igvDGNG: g('igv / ipm dgng'), biDNG: g('bi gravado dng'), igvDNG: g('igv / ipm dng'),
+      noGrav: g('valor adq. ng'), isc: g('isc'), icbper: g('icbper'), otros: g('otros trib/ cargos'), total: g('total cp'), car: g('car sunat'), detr: g('detracción'), clasif: g('clasif de bss y sss'),
+      estado: g('est. comp.'), relTipo: g('tipo cp modificado'), relSerie: g('serie cp modificado'), relNum: g('nro cp modificado'), relFecha: g('fecha emisión doc modificado') });
+  };
+  /* ¿todo lo guardado de ese período en el Registro viene del SIRE? (así se puede migrar sin mezclar ContaSis) */
+  CS.soloSire = (b, mod) => !!b && b[mod].length > 0 && b.log.filter((x) => x.tipo === mod).every((x) => /^(SIRE|Copia del SIRE)/.test(x.fuente || ''));
   root.CopSire = CS;
   if (typeof module !== 'undefined' && module.exports) module.exports = CS;
 })(typeof window !== 'undefined' ? window : globalThis);

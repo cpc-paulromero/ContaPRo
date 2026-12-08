@@ -38,7 +38,7 @@ with sync_playwright() as p:
     pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Cruce && window.CopSire && typeof render==='function' && DB")
     pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
     # 1) el SIRE se carga en Conciliación → Fuentes (fuente separada)
-    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
     pg.set_input_files("#cx_compras_sire", str(sr)); pg.click("button[onclick=\"Cruce.cargar('compras','sire')\"]")
     pg.wait_for_selector("text=3 comprobantes de 10/2026")
     # 2) el Registro de Compras de octubre está vacío → botón de copia visible
@@ -55,7 +55,7 @@ with sync_playwright() as p:
     with pg.expect_download() as dl: pg.evaluate("A.generar(false)")
     check(filas_xlsx(dl.value.path()) == 3, "Excel (sin cabecera) con los 3 comprobantes del SIRE")
     # 4) se carga el registro de ContaSis (tiene F001-2) → solo faltantes
-    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
     pg.set_input_files("#cx_compras_erp", str(erp)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
     pg.wait_for_selector("text=1 comprobantes de 10/2026")
     pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Generar Excel")
@@ -66,14 +66,14 @@ with sync_playwright() as p:
     with pg.expect_download() as dl2: pg.evaluate("A.generar(false)")
     check(filas_xlsx(dl2.value.path()) == 2, "Excel con solo los 2 que faltan en ContaSis")
     # 5) el cruce comparativo sigue intacto
-    pg.evaluate("A.tab('cruce')"); pg.wait_for_selector("text=Fuentes de la conciliación"); pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Solo en SIRE")
+    pg.evaluate("A.tab('cruce')"); pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Solo en SIRE")
     tt = pg.inner_text("#view")
     check("Coincide (1)" in tt and "Solo en SIRE (2)" in tt, "el cruce SIRE vs ContaSis no cambia (1 coincide, 2 solo SIRE)")
     # 6) ventas: copia desde el SIRE RVIE de Fuentes
     cab = ["Ruc","Apellidos y Nombres o Razón Social","Periodo","Car SUNAT","Fecha de emisión","Fecha Vcto/Pago","Tipo CP/Doc.","Serie del CDP","Nro CP o Doc. Nro Inicial (Rango)","Nro Final (Rango)","Tipo Doc Identidad","Nro Doc Identidad","Apellidos Nombres/ Razón Social","Valor Facturado Exportación","BI Gravada","Dscto BI","IGV / IPM","Dscto IGV / IPM","Mto Exonerado","Mto Inafecto","ISC","BI Grav IVAP","IVAP","ICBPER","Otros Tributos","Total CP","Moneda","Tipo Cambio","Fecha Emisión Doc Modificado","Tipo CP Modificado","Serie CP Modificado","Nro CP Modificado","ID Proyecto Operadores","Tipo de Nota","Est. Comp.","Valor FOB Embarcado","Valor OP Gratuitas","Tipo Operación","DAM / CP","CLU"]
     fila = [RUC,"EMPRESA DEMO","202610","","05/10/2026","","01","F001","7","","6","20555555551","CLIENTE SAC","0.00","100.00","0.00","18.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","0.00","118.00","PEN","1.000","","","","","","","1","","","","",""]
     (tmp / "rvie.txt").write_text("|".join(cab) + "\n" + "|".join(fila) + "\n")
-    pg.evaluate("A.tab('cruce')"); pg.click("#view button:text-is('Fuentes')"); pg.wait_for_selector("text=Fuentes de la conciliación")
+    pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
     pg.set_input_files("#cx_ventas_sire", str(tmp / "rvie.txt")); pg.click("button[onclick=\"Cruce.cargar('ventas','sire')\"]")
     pg.wait_for_selector("text=1 comprobantes de 10/2026")
     pg.evaluate("A.tab('ventas')"); pg.wait_for_selector("#cardCopiar_ventas")
@@ -84,5 +84,17 @@ with sync_playwright() as p:
     # 7) al volver a entrar a Registro de Compras se abre solo el período guardado
     pg.evaluate("P=null"); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Comprobantes cargados")
     check(pg.evaluate("P&&P.comps.length")==3, "al reentrar, el Registro de Compras muestra los comprobantes guardados sin pulsar nada")
+    # 8) Fuentes: 4 tarjetas, período global y migración de lo ya guardado en el Registro como fuente SIRE
+    pg.evaluate("A.setPer('2026-10')"); pg.evaluate("Cruce.almacen.escribir('cx|202610|compras.sire', undefined)"); pg.wait_for_timeout(200)
+    pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
+    t = pg.inner_text("#view")
+    check(all(x in t for x in ["SIRE · Compras", "ContaSis · Compras", "SIRE · Ventas", "ContaSis · Ventas"]), "Fuentes: cuatro tarjetas (SIRE y ContaSis, Compras y Ventas)")
+    check("Sincronizar con SUNAT (API SIRE)" in t, "Fuentes conserva la sincronización directa con el SIRE")
+    check("Usar como fuente SIRE lo ya guardado en el Registro de Compras" in t, "ofrece migrar a fuente SIRE lo ya guardado en el Registro")
+    pg.click("button:text-is('Usar como fuente SIRE lo ya guardado en el Registro de Compras')"); pg.wait_for_selector("text=✔ 3 comprobantes de 10/2026")
+    check(pg.evaluate("Cruce.almacen.cargas('compras','sire').some(c=>c.periodo==='202610'&&c.rows.length===3)"), "migración: 3 comprobantes quedan como fuente SIRE")
+    pg.evaluate("A.setPer('2026-09')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Período de trabajo")
+    check("septiembre 2026" in pg.inner_text("#view").lower() or "setiembre 2026" in pg.inner_text("#view").lower(), "el período global gobierna Registro de Compras")
+    check(pg.evaluate("!document.querySelector('#fComp')&&!document.querySelector('#fVta')"), "Registro de Compras/Ventas ya no duplican la carga de archivos")
     check(not errores, "sin errores de JavaScript: " + "; ".join(errores[:2]))
 print("\nFALLOS:", len(fallos)); sys.exit(1 if fallos else 0)
