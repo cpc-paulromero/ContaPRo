@@ -5,7 +5,8 @@
 //
 //   1. solicitar  → pide la exportación de la propuesta y guarda el ticket (lmi_tickets)
 //   2. estado     → consulta a SUNAT el estado del ticket (06 = Terminado)
-//   3. descargar  → baja el ZIP, lo guarda en Storage y devuelve URLs firmadas de corta vida
+//   3. descargar  → baja el ZIP, lo guarda en Storage (TEMPORAL) y devuelve URLs firmadas de corta vida
+//   4. liberar    → el navegador ya extrajo los datos: se borra el ZIP de Storage (solo se conservan datos)
 //
 // Cada acción se ejecuta con la identidad del usuario (JWT) para validar que sea
 // editor/admin de la empresa; las credenciales se descifran con service_role y nunca salen de aquí.
@@ -178,6 +179,20 @@ Deno.serve(async (req) => {
         .eq('id', t.id).select('*').single();
       if (error) throw new SunatError(error.message, 500, 'ticket');
       return json({ ok: true, ticket: data, archivos: await urlsFirmadas(guardados) });
+    }
+
+    // El navegador ya extrajo y guardó las filas: el archivo pesado no se conserva. El ticket queda como historial.
+    if (accion === 'liberar') {
+      const t = await cargarTicket(String(body.ticket_id ?? ''));
+      const paths = t.archivos.map((a) => a.path).filter((x): x is string => !!x);
+      if (paths.length) {
+        const { error } = await admin.storage.from(BUCKET).remove(paths);
+        if (error) throw new SunatError(`No se pudo borrar el archivo temporal: ${error.message}`, 500, 'storage');
+      }
+      const limpios = t.archivos.map((a) => ({ nombre: a.nombre, codTipo: a.codTipo }));
+      const { error: eu2 } = await admin.from('lmi_tickets').update({ archivos: limpios }).eq('id', t.id);
+      if (eu2) throw new SunatError(eu2.message, 500, 'ticket');
+      return json({ ok: true, liberados: paths.length });
     }
 
     return json({ ok: false, error: `Acción desconocida: ${accion || '(vacía)'}` }, 400);

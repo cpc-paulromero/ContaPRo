@@ -66,7 +66,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
       st.empresas = await Cloud.select('lmi_empresas', 'select=id,ruc,razon_social,created_by&order=created_at.asc') || [];
       const m = await Cloud.select('lmi_miembros', `select=empresa_id,rol&user_id=eq.${Cloud.user.id}`) || [];
       st.roles = {}; m.forEach((x) => { st.roles[x.empresa_id] = x.rol; });
-      st.cred = null; st.tickets = [];
+      st.cred = null; st.tickets = []; st.verif = null;
       const c = cloudEmp(); st.paraEmp = c ? c.id : null;   // empresa a la que pertenecen las credenciales y tickets cargados
       if (c) {
         if (puedeEditar()) { const r = await Cloud.rpc('lmi_credenciales_estado', { p_empresa: c.id }); st.cred = Array.isArray(r) ? r[0] : r; }
@@ -145,7 +145,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     if (!st.cargado && !st.cargando) setTimeout(() => refrescar(), 0);
     const e = emp(), c = cloudEmp();
     if (st.cargado && (c ? c.id : null) !== (st.paraEmp || null)) {   // se cambió de empresa: credenciales y tickets eran de la anterior
-      st.cred = null; st.tickets = [];
+      st.cred = null; st.tickets = []; st.verif = null;
       if (!st.cargando) setTimeout(() => refrescar(), 0);
     }
     let h = `<div class="card"><h2>Cuenta en la nube</h2><div class="row" style="align-items:center"><span>Sesión: <b>${esc(Cloud.user ? Cloud.user.email : '')}</b></span>
@@ -189,7 +189,9 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     h += `<div class="card"><h2>Sincronizar con SUNAT</h2>${selPeriodo()}
       <p class="muted small">SUNAT no entrega el archivo al instante: primero se solicita un <b>ticket</b> y, cuando está <b>Terminado</b>, se descarga el ZIP. La app hace ambos pasos sola; si cierras la página, retómalo desde la lista de tickets.</p></div>`;
     h += cardLibro('compras') + cardLibro('ventas');
-    h += `<div class="card"><h2>Tickets de ${esc(e.nombre)}</h2><div id="sy_tickets"></div></div>`;
+    h += `<div class="card"><h2>Tickets de ${esc(e.nombre)}</h2><div id="sy_tickets"></div></div>
+      <div class="card"><h2>Archivos guardados en la nube</h2><p class="muted small">La app solo conserva datos: los ZIP de SUNAT son temporales y se borran al cargarlos. Si quedaron archivos de cargas anteriores, aquí se verifica que todos sus comprobantes ya estén guardados como datos y recién entonces puedes eliminarlos. «Verificar» no borra nada.</p>
+      <div class="row"><button class="b" onclick="SireSync.verificar()">Verificar archivos guardados</button></div><div id="sy_verif">${htmlVerif()}</div></div>`;
     h += `<div class="msg m-info small">La carga manual de archivos sigue disponible en <b>Registro de Compras</b> y <b>Registro de Ventas</b>.</div>`;
     setTimeout(pintarTickets, 0);
     return h;
@@ -320,6 +322,9 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     await cargarTipo(libro, files, 'sumar', anio, mes);
     if (window.Cruce && Cruce.cargarArchivo) for (const f of files) { try { await Cruce.cargarArchivo(libro, 'sire', f, true); } catch (er) { log(libro, `Aviso: no se pudo guardar ${f.name} como fuente SIRE de Fuentes (${er.message}).`, 'warn', ruc); } }
     log(libro, `✔ ${LIBROS[libro]} ${t.periodo} cargado en ${e.nombre}.`, 'ok', ruc);
+    // Regla «solo datos»: ya se extrajeron las filas; el ZIP temporal de Storage se borra (tras guardar los datos en la nube)
+    try { clearTimeout(timer); await flush(); await fnSync({ accion: 'liberar', ticket_id: t.id }); log(libro, 'Archivo temporal de SUNAT eliminado de la nube (solo quedan los datos).', '', ruc); }
+    catch (er) { log(libro, 'Aviso: no se pudo borrar el archivo temporal (' + er.message + '). Puedes hacerlo desde «Verificar archivos guardados».', '', ruc); }
     await cargarTickets();
   }
   SY.sync = async (libro) => {
@@ -331,6 +336,57 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   SY.consultar = async (id) => {
     try { const r = await fnSync({ accion: 'estado', ticket_id: id }); await cargarTickets(); toast('Estado: ' + (r.ticket.des_estado_proceso || (ESTADOS[r.ticket.estado] || [r.ticket.estado])[0])); }
     catch (e) { toast(e.message, 'err'); }
+  };
+
+  /* ---------------- verificación y limpieza de archivos ZIP que quedaron en Storage ---------------- */
+  function htmlVerif() {
+    const v = st.verif; if (!v) return '';
+    if (v.trabajando) return `<div class="muted small" style="margin-top:8px">Verificando… ${v.hechos}/${v.total}</div>`;
+    if (!v.filas.length) return '<div class="msg m-ok" style="margin-top:8px">No hay archivos guardados en la nube para esta empresa: no hay nada que limpiar.</div>';
+    const ok = v.filas.filter((f) => f.ok);
+    return `<div class="scroll" style="max-height:340px;margin-top:8px"><table><tr><th>Libro</th><th>Periodo</th><th>N° ticket</th><th class="n">Comprobantes en el archivo</th><th class="n">Encontrados en la app</th><th class="n">Faltan</th><th>Resultado</th></tr>` +
+      v.filas.map((f) => `<tr><td>${f.libro === 'compras' ? 'Compras' : 'Ventas'}</td><td>${esc(f.periodo)}</td><td>${esc(f.ticket)}</td><td class="n">${f.nArch == null ? '—' : f.nArch}</td><td class="n">${f.nEnc == null ? '—' : f.nEnc}</td><td class="n">${f.faltan == null ? '—' : f.faltan}</td>
+        <td>${f.ok ? '<span class="badge b-ok">verificado</span>' : `<span class="badge b-err">no se borrará</span><div class="small">${esc(f.msg || '')}</div>`}</td></tr>`).join('') +
+      `<tfoot><tr><td colspan="3">Total · ${v.filas.length} archivos</td><td class="n">${v.filas.reduce((a, f) => a + (f.nArch || 0), 0)}</td><td class="n">${v.filas.reduce((a, f) => a + (f.nEnc || 0), 0)}</td><td class="n">${v.filas.reduce((a, f) => a + (f.faltan || 0), 0)}</td><td>${ok.length} verificados</td></tr></tfoot></table></div>
+      <div class="row" style="margin-top:8px"><button class="b d" ${ok.length ? '' : 'disabled'} onclick="SireSync.eliminarVerificados()">Eliminar ${ok.length} archivo(s) verificado(s)</button></div>`;
+  }
+  function pintarVerif() { const d = el('sy_verif'); if (d) d.innerHTML = htmlVerif(); }
+  SY.verificar = async () => {
+    const e = emp(); if (!e || !window.Cruce || !Cruce.almacen || !Cruce.almacen.asegurar()) return toast('Espera a que carguen las fuentes y vuelve a intentar.', 'err');
+    const K = Concil, ts = st.tickets.filter((t) => t.estado === 'descargado' && (t.archivos || []).some((a) => a.path));
+    st.verif = { trabajando: true, hechos: 0, total: ts.length, filas: [] }; pintarVerif();
+    for (const t of ts) {
+      const f = { id: t.id, libro: t.libro, periodo: t.periodo, ticket: t.num_ticket, ok: false };
+      try {
+        const anio = +t.periodo.slice(0, 4), mes = +t.periodo.slice(4);
+        const r = await fnSync({ accion: 'descargar', ticket_id: t.id });   // ya descargado: solo firma las URLs
+        let rows = [];
+        for (const a of r.archivos) {
+          const res = await fetch(a.url); if (!res.ok) throw new Error(`no se pudo bajar ${a.nombre} (HTTP ${res.status})`);
+          for (const file of await prepararArchivos(await res.arrayBuffer(), a.nombre, t.libro, anio, mes, e.ruc)) {
+            let text = typeof leerTextoSire === 'function' ? await leerTextoSire(file) : await file.text();
+            if (t.libro === 'compras' && /^\d{8,11}\|/.test(text) && typeof SIRE_HEAD !== 'undefined') text = SIRE_HEAD.join('|') + '\n' + text;
+            const p = K.parseSIRE(text, t.libro); if (p.errors.length) throw new Error(p.errors[0]); rows = rows.concat(p.rows);
+          }
+        }
+        const llaves = new Set(rows.map((x) => K.keyOf(t.libro, x)));
+        const en = new Set();   // lo que la app ya tiene como datos: carga SIRE del período + registro guardado de ese mes
+        const c = Cruce.almacen.cargas(t.libro, 'sire').find((x) => x.periodo === t.periodo); if (c) c.rows.forEach((x) => en.add(K.keyOf(t.libro, x)));
+        const b = baseDe(e, anio, mes); if (b && window.CopSire) (b[t.libro] || []).forEach((o) => { try { en.add(K.keyOf(t.libro, CopSire.recDeFila(t.libro, o))); } catch (er) { /* fila no convertible */ } });
+        const faltan = [...llaves].filter((k) => !en.has(k));
+        Object.assign(f, { nArch: llaves.size, nEnc: llaves.size - faltan.length, faltan: faltan.length, ok: llaves.size > 0 && !faltan.length, msg: !llaves.size ? 'el archivo no tiene comprobantes legibles' : faltan.length ? `${faltan.length} comprobante(s) del archivo no están en la app` : '' });
+      } catch (er) { f.msg = er.message; }
+      st.verif.filas.push(f); st.verif.hechos++; pintarVerif();
+    }
+    st.verif.trabajando = false; pintarVerif();
+  };
+  SY.eliminarVerificados = async () => {
+    const v = st.verif, ok = v && v.filas.filter((f) => f.ok); if (!ok || !ok.length) return;
+    if (!(await ask(`Se eliminarán de la nube ${ok.length} archivo(s) ZIP de SUNAT cuyos comprobantes ya están guardados como datos. Los datos y los tickets no se tocan. ¿Continuar?`, 'Eliminar archivos'))) return;
+    let n = 0, err = 0;
+    for (const f of ok) { try { await fnSync({ accion: 'liberar', ticket_id: f.id }); n++; } catch (er) { err++; console.error(er); } }
+    await cargarTickets(); st.verif = null; pintarVerif();
+    toast(`${n} archivo(s) eliminado(s) de la nube${err ? `; ${err} con error (revisa y reintenta)` : ''}.`, err ? 'err' : undefined);
   };
   SY.descargarTicket = async (id) => {
     const t = st.tickets.find((x) => x.id === id); if (!t) return;

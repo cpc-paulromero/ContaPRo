@@ -181,3 +181,6 @@ Compras → «3 · Vista SUNAT (PLE 8.1)» y Ventas → «3 · Vista SUNAT (PLE 
 
 ### Formato Excel de Ventas (importación en ContaSis)
 Ventas → «Formato Excel» genera el Excel con la plantilla oficial de NewContaSis 26.00 (44 columnas A–AR, datos desde la fila 14; «con cabecera» conserva las filas 1–13, «sin cabecera» queda listo para subir). Misma regla que Compras: con registro de ContaSis cargado exporta solo los comprobantes del RVIE que faltan; sin él (o si solo existe la copia que hizo la app) exporta todos. Las cuentas contables (base, otros, total, ICBPER) se configuran por empresa y se validan con su plan; en la tabla se puede cambiar por comprobante. Centro de costos, glosa y régimen especial quedan vacíos. El botón «Exportar Excel para ContaSis» de «2 · Revisar y exportar» usa este mismo formato.
+
+### Archivos del SIRE: solo datos
+Los ZIP que baja la función `sire-sync` son **temporales**: al terminar de cargar las filas, la app pide `liberar` y el ZIP se borra de Storage (queda el ticket como historial). En «API SIRE» hay un botón «Verificar archivos guardados» que, para los ZIP que quedaron de cargas anteriores, comprueba que todos sus comprobantes ya estén como datos y solo entonces permite eliminarlos.
