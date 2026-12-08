@@ -581,7 +581,7 @@ function corrAnalizar(A,B){
   });
   return out;
 }
-var API={norm,parseNum,r2,toISO,pad2,validRUC,ESQUEMA,LIBROS,MOD,parsePLEName,mkRec,keyOf,parsePLE,parseSIRE,SIRE_COLS,DEFS,autoMap,detectHeader,rowsFromAoa,parseTabular,findRucInAoa,carKey,carSerie,carNum,dg,lpad,vchOf,dupDetect,acumular,cross,previewDiff,fusionarCargas,corrAnalizar};
+var API={normSerie,normNum,norm,parseNum,r2,toISO,pad2,validRUC,ESQUEMA,LIBROS,MOD,parsePLEName,mkRec,keyOf,parsePLE,parseSIRE,SIRE_COLS,DEFS,autoMap,detectHeader,rowsFromAoa,parseTabular,findRucInAoa,carKey,carSerie,carNum,dg,lpad,vchOf,dupDetect,acumular,cross,previewDiff,fusionarCargas,corrAnalizar};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 else root.Concil=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

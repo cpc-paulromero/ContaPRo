@@ -51,3 +51,18 @@ test('soloSire: solo si todo lo guardado viene del SIRE', () => {
   assert.equal(CS.soloSire(b(['SIRE RCE (libro 080400)', 'PLE 8.1 (libro 080100)']), 'compras'), false);
   assert.equal(CS.soloSire(null, 'compras'), false);
 });
+
+test('Ventas: la copia del RVIE vale como un registro de ContaSis (ida y vuelta del Excel y edición de correlativo)', () => {
+  const K = require('../js/conciliacion-core.js');
+  const rvie = ['RUC', 'x'].length && K.mkRec('ventas', { tipo: '01', serie: 'F001', numero: '7', fecha: '05/10/2026', tdoc: '6', ndoc: '20555555551', nombre: 'CLIENTE SAC', base: '100.00', igv: '18.00', total: '118.00', moneda: 'PEN', tc: '1.000' });
+  const erp = CopSire.erpDesdeSire([rvie]);
+  assert.equal(erp.rows.length, 1); assert.notEqual(erp.rows[0], rvie);
+  const x = CopSire.editarCorrelativo(erp.rows[0], null, '0008');
+  assert.equal(x.num, '8'); assert.equal(x.numRaw, '0008'); assert.equal(x.serie, 'F001');
+  assert.throws(() => CopSire.editarCorrelativo(erp.rows[0], '', '1'));
+  const aoa = CopSire.filasVentas([x]);
+  const res = K.parseTabular(aoa, 'ventas');
+  assert.equal(res.errors.length, 0);
+  const y = res.rows[0];
+  assert.deepEqual([y.tipo, y.serie, y.num, y.ndoc, y.base, y.igv, y.total, y.fecha], ['01', 'F001', '8', '20555555551', 100, 18, 118, '2026-10-05']);
+});

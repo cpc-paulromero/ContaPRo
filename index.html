@@ -972,7 +972,15 @@ A.copiarSire=async mod=>{
     const x=acumular(b[mod],items,mod==='compras'?keyCompra:keyVenta,mod==='compras'?fuseCompra:fuseVenta);
     b[mod]=x.lista;b.log.unshift(Object.assign({f:new Date().toISOString(),tipo:mod,archivo:(c.fileName||'SIRE')+' (copia del SIRE)',fuente:'Copia del SIRE (Conciliación SIRE → Fuentes)'},x.st));b.log=b.log.slice(0,40);
     marcaBase(e,anio,mes);save();
+    let nErp=null;
+    if(mod==='ventas'){   // Registro de Ventas (formato ContaSis) = fuente «erp» de ventas, igual que al importar el archivo de ContaSis
+      const k=`cx|${per}|ventas.erp`,ya=Cruce.almacen.cargas('ventas','erp').find(x=>x.periodo===per);
+      if(ya&&ya.rows.length)nErp=-ya.rows.length;
+      else{await Cruce.almacen.escribir(k,CopSire.erpDesdeSire(c.rows,(c.fileName||'RVIE')+' (copia del RVIE)'));nErp=c.rows.length;}
+    }
     const rep=[`✔ SIRE ${mesLabel(anio,mes)} → Registro de ${T}: ${x.st.leidos} leídos · ${x.st.nuevos} nuevos · ${x.st.fus} fusionados · ${x.st.dup} ya estaban${omit?` · ${omit} omitidos porque los eliminaste antes`:''}.`];
+    if(nErp>0)rep.push(`✔ Registro de Ventas (formato ContaSis) de ${mesLabel(anio,mes)} creado con ${nErp} comprobantes: ya puedes editar correlativos y exportarlo en «Registro de Ventas».`);
+    if(nErp<0)rep.push(`Atención: el registro de ContaSis de ${mesLabel(anio,mes)} ya tenía ${-nErp} comprobantes; no se modificó.`);
     if(mod==='compras'){if(abrirPeriodo(anio,mes))rep.push(`Período abierto en “Registro de Compras”: ${mesLabel(anio,mes)} (${P.comps.length} comprobantes).`);}
     A.repC=rep;render();toast(`${x.st.nuevos} comprobante(s) copiados del SIRE al Registro de ${T}.`);
   }catch(err){console.error(err);toast('No se pudo copiar: '+err.message,'err');}
@@ -1001,11 +1009,36 @@ function vCargasHist(e){
    <div class="row" style="margin-top:8px"><div><label>Registro de compras (.txt PLE 080100 / SIRE 080400, .zip o .xlsx) — varios a la vez</label><input type="file" id="fReg" multiple accept=".xlsx,.txt,.zip"></div>${modoRadios('modoReg')}<button class="b p" onclick="A.cargarHist('compras')">Cargar compras</button></div>
    <div class="row" style="margin-top:8px"><div><label>Libro diario (.txt PLE 050100, .zip o .xlsx) — varios a la vez</label><input type="file" id="fDia" multiple accept=".xlsx,.txt,.zip"></div>${modoRadios('modoDia')}<button class="b p" onclick="A.cargarHist('diario')">Cargar diario</button></div></div>`+vInventario(e);
 }
+/* Registro de Ventas en formato ContaSis (fuente «erp» de ventas del período de trabajo): editar correlativos y exportar */
+function cardVentasErp(e){
+  if(!window.Cruce||!Cruce.almacen||!Cruce.almacen.asegurar())return '';
+  const pg=PER.replace('-',''),c=Cruce.almacen.cargas('ventas','erp').find(x=>x.periodo===pg);
+  if(!c||!c.rows.length)return `<div class="card"><h2>Registro de Ventas (formato ContaSis) · ${mesLabel(+pg.slice(0,4),+pg.slice(4))}</h2><p class="muted small">Vacío. Carga el registro de ContaSis en Fuentes o copia el RVIE con el botón de arriba.</p></div>`;
+  const n2=x=>fmt(Math.round((+x||0)*100));
+  return `<div class="card" id="cardVentasErp"><h2>Registro de Ventas (formato ContaSis) · ${mesLabel(+pg.slice(0,4),+pg.slice(4))} <span class="muted small">${c.rows.length} comprobantes · ${esc(c.fileName||'')}</span></h2>
+   <p class="muted small">Es la misma fuente que se obtiene al importar el registro de ContaSis: alimenta «Correlativos» y el cruce. Puedes corregir serie y número; el cambio se guarda al salir del campo.</p>
+   <div class="row"><button class="b p" onclick="A.expVentas()">Exportar Excel para ContaSis</button></div>
+   <div class="scroll"><table><tr><th>Fecha</th><th>Tipo</th><th>Serie</th><th>Número</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th></tr>`+
+   c.rows.slice(0,500).map((r,i)=>`<tr><td>${esc(r.fecha||'')}</td><td>${esc(r.tipo)}</td><td><input class="vE" value="${esc(r.serieRaw||r.serie)}" style="width:70px" onchange="A.editVentaCorr('${pg}',${i},this.value,null)"></td><td><input class="vE" value="${esc(r.numRaw||r.num)}" style="width:100px" onchange="A.editVentaCorr('${pg}',${i},null,this.value)"></td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.total)}</td></tr>`).join('')+
+   `</table></div>${c.rows.length>500?`<p class="muted small">Se muestran los primeros 500 de ${c.rows.length}; el Excel exporta todos.</p>`:''}</div>`;
+}
+A.editVentaCorr=async(pg,i,serie,numero)=>{
+  try{const k=`cx|${pg}|ventas.erp`,d=(Cruce.almacen.datos()||{})[k];if(!d||!d.rows[i])return;
+    const rows=d.rows.slice();rows[i]=CopSire.editarCorrelativo(rows[i],serie,numero);
+    await Cruce.almacen.escribir(k,Object.assign({},d,{rows,n:rows.length,loadedAt:Date.now()}));render();toast('Correlativo actualizado.');
+  }catch(err){toast(err.message,'err');render();}
+};
+A.expVentas=async()=>{
+  const e=emp(),pg=PER.replace('-',''),c=Cruce.almacen.cargas('ventas','erp').find(x=>x.periodo===pg);
+  if(!c||!c.rows.length)return toast('No hay Registro de Ventas para exportar en este período.','err');
+  download(await Cruce.almacen.xlsx([{nombre:'Registro de Ventas',filas:CopSire.filasVentas(c.rows)}]),`RegistroVentas_${e.ruc}_${pg}.xlsx`);
+};
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
   let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
    <p class="muted small">Las cargas se hacen en <b>Fuentes</b> (SIRE RVIE por API o archivo, y registro de ContaSis). Aquí queda el Registro de Ventas de la app: por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después. Si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
    <div class="row"><button class="b" onclick="A.tab('fuentes')">Ir a Fuentes</button></div></div>`;
+  h+=cardVentasErp(e);
   const per=[];for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].ventas.length)per.push([+a,+m]);
   per.sort((x,y)=>y[0]*100+y[1]-x[0]*100-x[1]);
   if(!per.length)return h+`<div class="card"><p class="muted">Todavía no hay ventas guardadas.</p></div>`;

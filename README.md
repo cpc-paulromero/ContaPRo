@@ -170,3 +170,7 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **Renta 4.ª categoría ← Planillas PRo:** si la empresa activa tiene recibos en Planillas PRo (Honorarios 4ta), la pestaña Renta 4.ª los lee de ahí (solo lectura: fecha de pago e indicador de retención del IR se corrigen en Planillas) y calcula la retención del mes con el período global. Sin recibos en Planillas, sigue disponible la carga local del TXT de SUNAT.
 - **Registro de Compras:** nueva columna **IGV/Base** (IGV ÷ Base × 100, dos decimales) junto a «Tasa», en la revisión del período y en el detalle de los períodos guardados; se resalta en rojo si no es ≈ 18 % ni ≈ 10.5 %. No altera la exportación a ContaSis.
 - **API SIRE por empresa:** la bitácora y el estado «Sincronizando…» son por empresa (RUC). Si cambias de empresa con una sincronización en curso, la espera se detiene, no se carga nada en la otra empresa y el aviso queda en la bitácora de la empresa original (el ticket sigue en SUNAT). Prueba: `tests/sire_empresa_smoke.py`.
+
+
+### Copiar el RVIE al Registro de Ventas (formato ContaSis)
+Si el registro de ContaSis de ventas del período está vacío, «Copiar comprobantes del SIRE» crea también la fuente ContaSis de ventas con los mismos comprobantes normalizados que daría importar el archivo de ContaSis. En «Registro de Ventas» se pueden corregir serie y número (alimenta «Correlativos») y exportar un Excel. Si ContaSis ya tenía comprobantes ese período, no se modifica.

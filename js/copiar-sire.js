@@ -66,6 +66,26 @@
   };
   /* ¿todo lo guardado de ese período en el Registro viene del SIRE? (así se puede migrar sin mezclar ContaSis) */
   CS.soloSire = (b, mod) => !!b && b[mod].length > 0 && b.log.filter((x) => x.tipo === mod).every((x) => /^(SIRE|Copia del SIRE)/.test(x.fuente || ''));
+  /* ── Registro de Ventas en formato ContaSis (fuente «erp» de ventas) ──
+     Copiar el RVIE con ContaSis vacío deja en la fuente ERP exactamente lo que dejaría importar el archivo de ContaSis:
+     los mismos comprobantes normalizados (mkRec), que alimentan Correlativos, Conciliación y la exportación. */
+  CS.erpDesdeSire = (rows, nombre) => ({ fileName: nombre || 'Copia del RVIE (SIRE)', loadedAt: Date.now(), n: rows.length, rows: JSON.parse(JSON.stringify(rows)) });
+  /* cambia serie y/o número de un comprobante (correlativo); recalcula las claves normalizadas */
+  CS.editarCorrelativo = (r, serie, numero) => {
+    const K = C(), s = String(serie == null ? r.serieRaw : serie).trim(), n = String(numero == null ? r.numRaw : numero).trim();
+    if (!s || !n) throw new Error('La serie y el número no pueden quedar vacíos.');
+    const x = Object.assign({}, r);
+    x.serieRaw = s; x.serie = K.normSerie ? K.normSerie(s) : s.replace(/\s+/g, '').toUpperCase();
+    x.numRaw = n; x.num = K.normNum ? K.normNum(n) : n.replace(/^0+/, '') || '0';
+    x.numFin = x.num;
+    return x;
+  };
+  CS.CAB_VENTAS = ['Fecha emisión', 'Tipo CP', 'Serie', 'Número', 'Tipo doc. identidad', 'Nro doc. identidad', 'Razón social', 'Valor facturado exportación', 'Base imponible', 'IGV', 'Exonerada', 'Inafecta', 'ISC', 'ICBPER', 'Otros', 'Total', 'Moneda', 'Tipo de cambio'];
+  /* filas (cabecera + comprobantes) del Registro de Ventas para exportar; lee de nuevo con el mismo lector de ContaSis */
+  CS.filasVentas = (rows) => [CS.CAB_VENTAS].concat(rows.map((r) => {
+    const c = r.cmp || { expo: 0, base: r.base, igv: r.igv, exo: r.noGrav, ina: 0, isc: 0, icbper: 0, otros: r.otros };
+    return [dmy(r.fecha), r.tipo, r.serieRaw || r.serie, r.numRaw || r.num, r.tdoc, r.ndoc, r.nombre, +c.expo || 0, +c.base || 0, +c.igv || 0, +c.exo || 0, +c.ina || 0, +c.isc || 0, +c.icbper || 0, +c.otros || 0, +r.total || 0, r.moneda || 'PEN', r.tc ? +r.tc : ''];
+  }));
   root.CopSire = CS;
   if (typeof module !== 'undefined' && module.exports) module.exports = CS;
 })(typeof window !== 'undefined' ? window : globalThis);

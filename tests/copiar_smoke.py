@@ -83,6 +83,16 @@ with sync_playwright() as p:
     pg.wait_for_selector("text=Ventas guardadas")
     v = pg.evaluate("emp().bases['2026']['10'].ventas")
     check(len(v)==1 and v[0]['total']=='118.00' and v[0]['ruc']=='20555555551', "ventas: el comprobante del RVIE quedó en el Registro de Ventas")
+    # 6b) ContaSis de ventas vacío: la copia llena el Registro de Ventas en formato ContaSis (fuente «erp»), igual que importarlo
+    pg.wait_for_function("Cruce.almacen.cargas('ventas','erp').length>0")
+    check(pg.evaluate("Cruce.almacen.cargas('ventas','erp').some(c=>c.periodo==='202610'&&c.rows.length===1&&c.rows[0].serie==='F001'&&c.rows[0].num==='7'&&c.rows[0].total===118)"), "ventas: con ContaSis vacío, la copia crea la fuente ContaSis (1 comprobante F001-7)")
+    pg.evaluate("A.setPer('2026-10')"); pg.evaluate("A.tab('ventas')"); pg.wait_for_selector("#cardVentasErp")
+    check("Registro de Ventas (formato ContaSis)" in pg.inner_text("#cardVentasErp"), "la pestaña Ventas muestra el Registro en formato ContaSis")
+    inp = pg.locator("#cardVentasErp input.vE").nth(1); inp.fill("0008"); inp.dispatch_event("change"); pg.wait_for_timeout(500)
+    check(pg.evaluate("Cruce.almacen.cargas('ventas','erp')[0].rows[0].num")=="8" and pg.evaluate("Cruce.almacen.cargas('ventas','erp')[0].rows[0].numRaw")=="0008", "editar el correlativo F001-7 → F001-0008 se guarda en la fuente")
+    with pg.expect_download() as dv: pg.evaluate("A.expVentas()")
+    check(filas_xlsx(dv.value.path()) == 2, "Excel para ContaSis: cabecera + 1 comprobante")
+    pg.evaluate("A.tab('corr')") if False else None
     # 7) al volver a entrar a Registro de Compras se abre solo el período guardado
     pg.evaluate("P=null"); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Comprobantes cargados")
     check(pg.evaluate("P&&P.comps.length")==3, "al reentrar, el Registro de Compras muestra los comprobantes guardados sin pulsar nada")
