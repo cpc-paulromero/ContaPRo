@@ -128,3 +128,11 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **Formato del TXT**: se reutiliza el lector de la carga manual (RCE con/sin cabecera; RVIE ≥ 26 columnas). Si SUNAT cambia columnas, ajustar ahí.
 - **Vault**: la migración usa `vault.create_secret` / `vault.update_secret` / `vault.decrypted_secrets` (API estándar de Supabase); se probó contra un stub, no contra Vault real.
 - **Datos por empresa**: se sincronizan configuración, períodos/bases, conciliación, detracciones y renta de 4.ª; el padrón SSCO y la plantilla global (`meta`) siguen locales. Cada navegador guarda su copia (rápida y usable sin conexión) y la nube es el punto común; al sincronizar gana el dato más reciente según la última sincronización de ese navegador. Borrar una empresa en el navegador la borra también en la nube (si no, volvería a aparecer).
+
+
+## Plan Contable Maestro
+- El plan de cuentas **base** es único y global (`lmi_maestros`, clave `plan`; lo escribe solo el propietario). Se carga en *Datos maestros → Plan contable*.
+- Toda empresa, existente o nueva, parte del maestro. Cada empresa guarda solo sus **ajustes** (`planAj`: cuentas propias o editadas y cuentas desactivadas) y su plan resuelto (`plan`), así el resto de la app no cambió.
+- Editar, agregar o desactivar una cuenta en una empresa **no** modifica el maestro ni a las demás empresas.
+- Un cambio posterior del maestro no se impone solo: en *Histórico y reglas* cada empresa puede **Importar novedades** (suma cuentas nuevas y descripciones nuevas de cuentas que no editó) o **Restablecer al maestro** (descarta sus ajustes).
+- Lógica pura: `js/plan-maestro.js` (`tests/plan.test.mjs`); flujo completo: `tests/plan_smoke.py`.

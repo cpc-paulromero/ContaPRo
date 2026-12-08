@@ -70,6 +70,8 @@ def on_supabase(route, request):
         if q.get("order"): filas = sorted(filas, key=lambda v: v["updated_at"], reverse=True)[:1]
         cols = q.get("select", ["*"])[0].split(",")
         return jr(route, [{c: v[c] for c in cols} for v in filas])
+    if path == "/rest/v1/lmi_maestros":
+        return jr(route, [])   # sin datos maestros en la nube: la app usa la semilla
     if path == "/rest/v1/rpc/lmi_credenciales_estado":
         return jr(route, [dict(configurado=S["configurado"], ruc=RUC if S["configurado"] else None,
                                client_id="cid-1" if S["configurado"] else None, usuario_sol="MODDATOS" if S["configurado"] else None,

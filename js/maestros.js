@@ -50,7 +50,7 @@
     await Promise.resolve();   // no redibujar dentro del render que nos llamó
     try {
       if (nube()) {
-        const f = await Cloud.select('lmi_maestros', 'select=clave,valor') || [];
+        const f = await Cloud.select('lmi_maestros', 'select=clave,valor&clave=neq.plan') || [];
         const t = f.find((x) => x.clave === 'tasas'); if (t) { st.tasas = t.valor; st.origen = 'nube'; }
         f.filter((x) => /^fer\|/.test(x.clave)).forEach((x) => { st.fer[x.clave.slice(4)] = x.valor; });
         try { st.propietario = (await Cloud.rpc('lmi_es_propietario')) === true; } catch (e) { st.propietario = false; }
@@ -72,8 +72,9 @@
   M.view = function () {
     if (!st.cargado) { M.cargar(); return '<div class="card muted">Cargando datos maestros…</div>'; }
     const ed = st.propietario, t = datosTasas();
-    let h = `<div class="row" style="gap:6px;margin-bottom:10px">${[['tasas', 'Tasas de detracción'], ['fer', 'Feriados']].map(([k, l]) => `<button class="b ${st.sub === k ? 'p' : ''}" onclick="Maestros.setSub('${k}')">${l}</button>`).join('')}</div>`;
+    let h = `<div class="row" style="gap:6px;margin-bottom:10px">${[['tasas', 'Tasas de detracción'], ['fer', 'Feriados'], ['plan', 'Plan contable']].map(([k, l]) => `<button class="b ${st.sub === k ? 'p' : ''}" onclick="Maestros.setSub('${k}')">${l}</button>`).join('')}</div>`;
     h += `<div class="msg ${ed ? 'm-ok' : 'm-info'}">${ed ? 'Eres el propietario: puedes editar estos datos (valen para todas las empresas).' : 'Solo lectura: únicamente el propietario edita los datos maestros.'} Origen: ${st.origen === 'nube' ? 'tabla de la nube' : 'semilla verificada incluida en la app (aún no guardada en la nube)'}.</div>${st.err ? `<div class="msg m-warn">${E(st.err)}</div>` : ''}`;
+    if (st.sub === 'plan') return h + (root.PlanM ? PlanM.vistaMaestro() : '');
     if (st.sub === 'tasas') {
       h += `<div class="card"><h2>Tasas de detracción (SPOT)</h2><p class="muted small">Verificado el ${E(t.verificado || '—')}. ${E((t.fuentes || []).join(' · '))}${t.nota ? '<br>' + E(t.nota) : ''}</p>
         <div class="scroll"><table><tr><th>Código</th><th>Bien o servicio</th><th class="n">%</th><th>Anexo</th><th>Base legal</th></tr>${t.rows.map((r, i) => ed

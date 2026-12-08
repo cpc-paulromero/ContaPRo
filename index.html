@@ -192,13 +192,13 @@ function idbOpen(){return new Promise((res,rej)=>{
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('Base bloqueada por otra pestaña'));});}
 function markAllDirty(){for(const r of Object.keys(DB.empresas)){const e=DB.empresas[r];e.periodos=e.periodos||{};for(const a of Object.keys(e.periodos))for(const m of Object.keys(e.periodos[a]))dirtyP.add(pk(r,a,m));e.bases=e.bases||{};for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))dirtyB.add(pk(r,a,m));}}
 async function loadDB(){
-  DB={v:2,empresas:{},activa:null,plantilla:null,ssco:blankSsco()};
+  DB={v:2,empresas:{},activa:null,plantilla:null,planM:null,ssco:blankSsco()};
   try{IDB=await idbOpen();}catch(e){console.error(e);IDB=null;NOPERSIST=true;}
   if(IDB){
     const t=IDB.transaction(['meta','empresas','periodos','bases'],'readonly');
     const m=t.objectStore('meta'),es=t.objectStore('empresas'),ps=t.objectStore('periodos'),bs=t.objectStore('bases');
-    const [activa,plantilla,ek,ev,pkk,pv,ssco,bkk,bv]=await Promise.all([reqP(m.get('activa')),reqP(m.get('plantilla')),reqP(es.getAllKeys()),reqP(es.getAll()),reqP(ps.getAllKeys()),reqP(ps.getAll()),reqP(m.get('ssco')),reqP(bs.getAllKeys()),reqP(bs.getAll())]);
-    DB.activa=activa||null;DB.plantilla=plantilla||null;DB.ssco=(ssco&&ssco.items)?Object.assign(blankSsco(),ssco):blankSsco();
+    const [activa,plantilla,ek,ev,pkk,pv,ssco,bkk,bv,planM]=await Promise.all([reqP(m.get('activa')),reqP(m.get('plantilla')),reqP(es.getAllKeys()),reqP(es.getAll()),reqP(ps.getAllKeys()),reqP(ps.getAll()),reqP(m.get('ssco')),reqP(bs.getAllKeys()),reqP(bs.getAll()),reqP(m.get('planM'))]);
+    DB.activa=activa||null;DB.plantilla=plantilla||null;DB.planM=(planM&&planM.rows)?planM:null;DB.ssco=(ssco&&ssco.items)?Object.assign(blankSsco(),ssco):blankSsco();
     ek.forEach((k,i)=>{DB.empresas[k]=ensureEmp(Object.assign({periodos:{}},ev[i]));});
     pkk.forEach((k,i)=>{const [r,a,mm]=k.split('|');const e=DB.empresas[r];if(!e)return;(e.periodos[a]=e.periodos[a]||{})[mm]=pv[i];});
     bkk.forEach((k,i)=>{const [r,a,mm]=k.split('|');const e=DB.empresas[r];if(!e)return;(e.bases[a]=e.bases[a]||{})[mm]=bv[i];});
@@ -219,7 +219,7 @@ async function doSave(){
     await new Promise((res,rej)=>{
       const t=IDB.transaction(['meta','empresas','periodos','bases'],'readwrite');
       const m=t.objectStore('meta'),es=t.objectStore('empresas'),ps=t.objectStore('periodos'),bs=t.objectStore('bases');
-      m.put(DB.activa,'activa');m.put(DB.plantilla,'plantilla');m.put(DB.ssco,'ssco');
+      m.put(DB.activa,'activa');m.put(DB.plantilla,'plantilla');m.put(DB.ssco,'ssco');m.put(DB.planM||null,'planM');
       for(const r of Object.keys(DB.empresas)){const {periodos,bases,...rest}=DB.empresas[r];es.put(rest,r);}
       for(const r of de){es.delete(r);ps.delete(IDBKeyRange.bound(r+'|',r+'|\uffff'));bs.delete(IDBKeyRange.bound(r+'|',r+'|\uffff'));}
       for(const k of db){const [r,a,mm]=k.split('|');const e=DB.empresas[r];const x=e&&e.bases&&e.bases[a]&&e.bases[a][mm];if(x)bs.put(x,k);else bs.delete(k);}
@@ -339,7 +339,7 @@ function cruzar(reg,asi){
 }
 function importarHistorico(e,plan,reg,asi){
   const rep=[];
-  if(plan){e.plan=plan;rep.push(`Plan de cuentas: ${plan.length} cuentas cargadas.`);}
+  if(plan){if(window.PlanM&&PlanM.maestro()){const aj=PlanM.diff(PlanM.maestro(),plan);e.planAj={own:Object.assign({},(e.planAj||{}).own||{},aj.own),off:(e.planAj||{}).off||[]};e.plan=PlanM.derivar(PlanM.maestro(),e.planAj);e.planV=DB.planM.ver;rep.push(`Plan de cuentas del archivo: ${plan.length} cuentas; ${Object.keys(aj.own).length} se apartan del Plan Maestro y quedan como ajustes solo de esta empresa.`);}else{e.plan=plan;rep.push(`Plan de cuentas: ${plan.length} cuentas cargadas.`);}}
   if(reg&&asi){
     const best=cruzar(reg,asi);
     if(!best||!best.pairs.length)throw new Error('No pude cruzar ningún comprobante del registro con asientos del libro diario (revisa que ambos archivos sean de la misma empresa y período).');
@@ -1245,33 +1245,11 @@ A.crearEmp=()=>{
   if(!nom)return toast('Escribe la razón social.','err');
   if(DB.empresas[ruc])return toast('Esa empresa ya existe.','err');
   DB.empresas[ruc]=ensureEmp({ruc,nombre:nom,plan:[],reglas:{},glosas:{},periodos:{},cfg:{cuentaTotal:'4212',condicion:'CON'}});
+  if(window.PlanM)PlanM.enlazar(DB.empresas[ruc]);   // toda empresa nueva nace con el Plan Contable Maestro
   DB.activa=ruc;save();render();toast('Empresa creada.');
 };
 A.delEmp=async r=>{if(await ask('¿Eliminar la empresa '+DB.empresas[r].nombre+' con TODO su histórico, reglas y meses procesados? Esta acción no se puede deshacer.')){delete DB.empresas[r];delE.add(r);try{if(window.SireSync)SireSync.borrarEmpresa(r);}catch(e){}if(DB.activa===r)DB.activa=Object.keys(DB.empresas)[0]||null;P=null;save();render();}};
 A.cfg=()=>{const e=emp();const ct=$('#cfgCta').value.trim();if(!ct)return toast('Indica la cuenta total.','err');if(!planOk(ct))return toast('La cuenta '+ct+' no existe en el plan de cuentas.','err');e.cfg.cuentaTotal=ct;e.cfg.condicion=$('#cfgCon').value;save();toast('Configuración guardada.');};
-A.cargarPlan=async()=>{
-  const e=emp();const fs=[...$('#fPlan').files];if(!fs.length)return toast('Elige uno o más archivos del plan de cuentas (.xlsx).','err');
-  const modo=(document.querySelector('input[name=modoPlan]:checked')||{}).value||'actualizar';
-  try{
-    let todas=[];const porArch=[];for(const f of fs){let p;try{p=parsePlan(await leerXlsx(f));}catch(er){throw new Error(f.name+': '+er.message);}porArch.push(f.name+': '+p.length);todas=todas.concat(p);}
-    const mg=acumular([],todas,keyPlan,fusePlan);const nuevo=mg.lista;if(!nuevo.length)throw new Error('Los archivos no tienen cuentas.');
-    const rep=[];if(fs.length>1)rep.push(`Archivos leídos: ${porArch.join(' · ')}. Cuentas repetidas entre archivos, fusionadas en una sola: ${mg.st.fus+mg.st.dup}.`);const ant=new Map(e.plan.map(x=>[x[0],x]));
-    if(modo==='reemplazar'||!e.plan.length){
-      const quitadas=[...ant.keys()].filter(k=>!nuevo.some(x=>x[0]===k)).length;
-      e.plan=nuevo;rep.push(`Plan ${ant.size?'reemplazado':'cargado'}: ${nuevo.length} cuentas.`+(ant.size?` Cuentas que ya no están: ${quitadas}.`:''));
-    }else{
-      let nuevas=0,act=0;const mapa=new Map(ant);
-      for(const x of nuevo){const o=mapa.get(x[0]);if(!o){nuevas++;mapa.set(x[0],x);}else if(o[1]!==x[1]||o[2]!==x[2]||o[3]!==x[3]){act++;mapa.set(x[0],x);}}
-      const noEst=[...ant.keys()].filter(k=>!nuevo.some(x=>x[0]===k)).length;
-      e.plan=[...mapa.values()].sort((a,b)=>a[0].localeCompare(b[0]));
-      rep.push(`Plan actualizado: ${nuevas} cuentas nuevas, ${act} modificadas, ${noEst} que no venían en el archivo se conservan. Total: ${e.plan.length}.`);
-    }
-    const set=new Set(e.plan.map(x=>x[0]));
-    const rOrf=Object.values(e.reglas).filter(r=>r.cuenta&&!set.has(r.cuenta)).length,gOrf=Object.keys(e.glosas).filter(c=>!set.has(c)).length;
-    if(rOrf||gOrf)rep.push(`Atención: ${rOrf} regla(s) y ${gOrf} glosa(s) apuntan a cuentas que no están en este plan. Revísalas más abajo.`);
-    aplicarGlosasDefecto(e);e.planInfo={archivo:fs.map(f=>f.name).join(', '),fecha:new Date().toISOString(),modo};save();A.rep=rep;render();toast('Plan de cuentas guardado para '+e.nombre+'.');
-  }catch(err){console.error(err);toast(err.message,'err');}
-};
 A.setPlantillaEmp=async()=>{
   const e=emp();const f=$('#fTpl').files[0];if(!f)return toast('Elige la plantilla (.xlsx).','err');
   try{const buf=new Uint8Array(await f.arrayBuffer());const z=await JSZip.loadAsync(buf);await rutaHoja(z);if(!z.file('xl/workbook.xml'))throw new Error('No es un .xlsx válido');
@@ -1415,7 +1393,7 @@ A.impJson=async()=>{
     if(!(await ask((window.previewRespaldo?previewRespaldo(d,DB):'Esto reemplazará TODOS los datos actuales de este navegador por los del respaldo. ¿Continuar?')+(d.cruce?'\n\nEl respaldo incluye datos de conciliación y detracciones: reemplazarán los actuales.':''),'Restaurar')))return;
     for(const r of Object.keys(d.empresas))ensureEmp(d.empresas[r]);
     await clearAll();dirtyP.clear();delP.clear();delE.clear();dirtyB.clear();
-    DB={v:2,empresas:d.empresas,activa:(d.activa&&d.empresas[d.activa])?d.activa:(Object.keys(d.empresas)[0]||null),plantilla:d.plantilla||null,ssco:(d.ssco&&d.ssco.items)?Object.assign(blankSsco(),d.ssco):blankSsco()};
+    DB={v:2,empresas:d.empresas,activa:(d.activa&&d.empresas[d.activa])?d.activa:(Object.keys(d.empresas)[0]||null),plantilla:d.plantilla||null,planM:(d.planM&&d.planM.rows)?d.planM:null,ssco:(d.ssco&&d.ssco.items)?Object.assign(blankSsco(),d.ssco):blankSsco()};
     markAllDirty();save();await saveQ;if(d.cruce&&window.Cruce)await Cruce.restaurar(d.cruce);P=null;A.rep=null;A.ver=null;render();toast('Respaldo restaurado: '+Object.keys(d.empresas).length+' empresa(s).');
   }catch(err){console.error(err);toast(err.message,'err');}
 };
@@ -1469,17 +1447,9 @@ function vEmp(){
 }
 function vHist(){
   const e=emp();if(!e)return sinEmpresa();
-  const pl=e.plan||[];const dist={};pl.forEach(x=>{dist[x[0].length]=(dist[x[0].length]||0)+1;});
   let h='';
   if(A.rep)h+=A.rep.map(x=>`<div class="msg m-info">${esc(x)}</div>`).join('');
-  h+=`<div class="card"><h2>Plan de cuentas de ${esc(e.nombre)}</h2>
-   <p class="muted small">Cada empresa tiene su propio plan, con sus divisionarias y analíticas (6, 7, 8 o más dígitos). Lo que cargues aquí solo afecta a esta empresa.</p>
-   <div class="msg m-info">${pl.length?`${pl.length} cuentas${e.planInfo?` · archivo: ${esc(e.planInfo.archivo)} · ${new Date(e.planInfo.fecha).toLocaleString('es-PE')}`:''}<br>Por número de dígitos: ${Object.keys(dist).sort((a,b)=>a-b).map(k=>`${k} dígitos: ${dist[k]}`).join(' · ')}`:'Todavía no hay plan de cuentas cargado.'}</div>
-   <div class="row"><div><label>Plan de cuentas (.xlsx) — varios a la vez</label><input type="file" id="fPlan" multiple accept=".xlsx"></div>
-   <div><label style="margin-bottom:5px">Si la empresa ya tiene plan</label>
-    <label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px"><input type="radio" name="modoPlan" value="actualizar" checked> Actualizar: agrega las cuentas nuevas y corrige descripciones, sin borrar</label>
-    <label style="display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px"><input type="radio" name="modoPlan" value="reemplazar"> Reemplazar el plan completo</label></div>
-   <button class="b p" onclick="A.cargarPlan()">Cargar plan</button></div></div>`;
+  h+=window.PlanM?PlanM.vistaEmpresa():'';
   h+=vCargasHist(e);
   const rs=Object.keys(e.reglas).sort((a,b)=>(e.reglas[a].nombre||'').localeCompare(e.reglas[b].nombre||''));
   h+=`<div class="card"><h2>Reglas por proveedor (${rs.length})</h2><div class="scroll"><table><tr><th>RUC</th><th>Proveedor</th><th>Estado</th><th>Historial de cuentas</th><th>Cuenta a usar</th><th></th></tr>`;
@@ -1657,7 +1627,7 @@ function vResp(){
    <div class="msg m-info" id="stg">Revisando almacenamiento…</div>
    <div class="row"><button class="b p" onclick="A.expJson()">Exportar respaldo completo (.json)</button><div><label>Restaurar respaldo (.json)</label><input type="file" id="fJson" accept=".json"></div><button class="b" onclick="A.impJson()">Restaurar respaldo</button></div></div>`;
 }
-(async()=>{await loadDB();if(!DB.activa||!DB.empresas[DB.activa])DB.activa=Object.keys(DB.empresas)[0]||null;
+(async()=>{await loadDB();if(window.PlanM)PlanM.enlazarTodas();if(!DB.activa||!DB.empresas[DB.activa])DB.activa=Object.keys(DB.empresas)[0]||null;
   if(!Object.keys(DB.empresas).length)TAB='emp';render();
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}})();
 window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,proponer,parseSire};
@@ -1672,6 +1642,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/respaldo-preview.js"></script>
 <script src="js/maestros-semilla.js"></script>
 <script src="js/maestros.js"></script>
+<script src="js/plan-maestro.js"></script>
 <script src="js/usuarios.js"></script>
 <script src="js/acceso.js"></script>
 </body>

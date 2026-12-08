@@ -507,6 +507,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
         }
         if (creadas) await refrescar(false);
         for (const c of st.empresas) { const r = await sincEmpresa(c); tr += r.trajo; su += r.subio; if (r.cambioDB) hubo = true; }
+        if (window.PlanM) await PlanM.traer();   // Plan Contable Maestro: trae el vigente y enlaza las empresas aún sin enlazar
         st.ultimaSync = new Date().toLocaleTimeString('es-PE'); st.stat = '';
         pintarEstado('sincronizado ' + st.ultimaSync);
         if (tr) toast(`Sincronizado: ${tr} elemento(s) traído(s) de la nube${su ? ` y ${su} subido(s)` : ''}.`);
