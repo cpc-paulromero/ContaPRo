@@ -10,7 +10,7 @@
   const MODS = { compras: 'Compras (ERP vs. RCE SIRE)', ventas: 'Ventas (ERP vs. RVIE SIRE)' };
   const ORIG = { erp: 'ERP (PLE de Contasis)', sire: 'SIRE (SUNAT)' };
   const ST = { ok: ['Coincide', 'b-ok'], dif: ['Con diferencias', 'b-warn'], sys: ['Solo en ERP', 'b-err'], sire: ['Solo en SIRE', 'b-err'], nc: ['NC del SIRE sin ERP (alerta)', 'b-err'], ncsin: ['NC sin alerta', 'b-warn'] };
-  const S = { sub: 'cruce', mod: 'compras', per: '', filtro: 'todos', cargados: {}, cargando: {} };
+  const S = { fijo: false, sub: 'cruce', mod: 'compras', per: '', filtro: 'todos', cargados: {}, cargando: {} };
   const OPT0 = { tol: 0.01, tolIgv: 0.05, absNC: true };
 
   /* ---------- almacenamiento local ---------- */
@@ -163,12 +163,15 @@
   Cr.quitar = async (clave) => { const e = emp(); if (await ask('¿Quitar esta carga de la conciliación?')) { await escribir(e.ruc, clave, undefined); render(); } };
 
   /* ---------- vistas ---------- */
-  function modSel() { return `<div class="row"><div><label>Registro</label><select onchange="Cruce.setMod(this.value)">${Object.keys(MODS).map((m) => `<option value="${m}" ${S.mod === m ? 'selected' : ''}>${MODS[m]}</option>`).join('')}</select></div></div>`; }
+  function modSel() { if (S.fijo) return ''; return `<div class="row"><div><label>Registro</label><select onchange="Cruce.setMod(this.value)">${Object.keys(MODS).map((m) => `<option value="${m}" ${S.mod === m ? 'selected' : ''}>${MODS[m]}</option>`).join('')}</select></div></div>`; }
   Cr.setMod = (m) => { S.mod = m; S.per = ''; S.filtro = 'todos'; render(); };
   Cr.setSub = (s) => { if (s === 'fuentes') { A.tab('fuentes'); return; } S.sub = s; render(); };
   Cr.setPer = (p) => { S.per = p; render(); };
   Cr.setFiltro = (f) => { S.filtro = f; render(); };
 
+  Cr.resumen = (mod, per) => { const e = emp(); if (!e || !ensure()) return null; const r = correr(e, mod, per); return r ? r : null; };
+  /* vista fijada a un registro (Compras o Ventas) para las pestañas Compras/Ventas */
+  Cr.viewMod = function (mod) { const g = window.perGlobal ? perGlobal() : ''; if (S.mod !== mod || S.gper !== g) { S.mod = mod; S.gper = g; S.per = ''; S.filtro = 'todos'; } S.fijo = true; try { return Cr.view(); } finally { S.fijo = false; } };
   Cr.view = function () {
     const e = emp(); if (!e) return sinEmpresa();
     if (!ensure()) return '<div class="card muted">Cargando conciliación…</div>';
@@ -220,7 +223,7 @@
     const ps = periodos(S.mod).filter((p) => cargas(S.mod, 'erp').some((c) => c.periodo === p) && cargas(S.mod, 'sire').some((c) => c.periodo === p));
     let h = `<div class="card"><h2>Conciliación ${esc(MODS[S.mod])}</h2>${modSel().replace('</div></div>', `</div><div><label>Período (con ERP y SIRE cargados)</label><select onchange="Cruce.setPer(this.value)">${ps.map((p) => `<option value="${p}" ${p === S.per ? 'selected' : ''}>${perTxt(p)}</option>`).join('')}</select></div></div>`)}`;
     if (!ps.length) return h + `<div class="msg m-warn">Carga en <b>Fuentes</b> el ERP y el SIRE del mismo período.</div></div>`;
-    if (!ps.includes(S.per)) S.per = ps[0];
+    if (!ps.includes(S.per)) { const g = (window.perGlobal ? perGlobal() : '').replace('-', ''); S.per = ps.includes(g) ? g : ps[0]; }
     const r = correr(e, S.mod, S.per), s = r.stats, nt = notas();
     h += `<div class="row" style="gap:8px;margin:8px 0">` + [['todos', 'Todos (' + s.n + ')'], ...Object.keys(ST).filter((k) => s[k]).map((k) => [k, ST[k][0] + ' (' + s[k] + ')'])].map(([k, l]) => `<button class="b ${S.filtro === k ? 'p' : ''}" onclick="Cruce.setFiltro('${k}')">${esc(l)}</button>`).join('') + `<span style="flex:1"></span><button class="b p" onclick="Cruce.exportar()">Exportar a Excel</button></div>
       <p class="small muted">ERP S/ ${n2(s.tSys)} · SIRE S/ ${n2(s.tSire)} · diferencia S/ ${n2(s.tSys - s.tSire)}${s.hist ? ` · ${s.hist} cruzados con otro período` : ''}${s.car ? ` · ${s.car} por clave CAR` : ''}</p>`;

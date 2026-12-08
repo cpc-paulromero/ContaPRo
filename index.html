@@ -73,8 +73,12 @@ img,svg,canvas{max-width:100%}
   nav{padding:8px 14px 0}
 }
 header .emp input[type=month]{padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#111;font-size:13px}
+.sub{display:flex;gap:6px;padding:8px 20px 0;flex-wrap:wrap}
+.sub button{border:1px solid var(--line);background:var(--card);color:var(--mut);padding:6px 12px;border-radius:16px;cursor:pointer;font-size:13px}
+.sub button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 @media (max-width:640px){
+  .sub{padding:8px 12px 0;overflow-x:auto;flex-wrap:nowrap}.sub button{flex:0 0 auto;white-space:nowrap;min-height:38px}
   .card h2,.msg{overflow-wrap:anywhere}
   body{font-size:15px}
   header{padding:8px 12px;gap:8px}
@@ -134,6 +138,7 @@ header .emp input[type=month]{padding:4px 6px;border-radius:6px;border:1px solid
   <div class="emp"><span>Período:</span><input type="month" id="perG" onchange="A.setPer(this.value)" title="Período de trabajo: lo usan Fuentes, Compras y Ventas"></div>
 </header>
 <nav id="tabs"></nav>
+<div id="subtabs"></div>
 <main id="view"></main>
 <div id="toast"></div>
 
@@ -658,7 +663,7 @@ function proponer(c){
 
 /* ================= estado de "Procesar mes" ================= */
 let P=null;           // {anio,mes,archivo,comps,total txt, adqRuc}
-let TAB='emp';
+let TAB='inicio';
 const A={};
 let PER=(()=>{try{const v=localStorage.getItem('lmi_per');if(/^\d{4}-\d{2}$/.test(v))return v;}catch(e){}const d=new Date(),m=d.getMonth()||12,a=d.getMonth()?d.getFullYear():d.getFullYear()-1;return a+'-'+String(m).padStart(2,'0');})();
 window.perGlobal=()=>PER;
@@ -1289,7 +1294,7 @@ function planOk(cod){const e=emp();return !e.plan||!e.plan.length||e.plan.some(x
 function planDesc(cod){const e=emp();const x=e.plan&&e.plan.find(x=>x[0]===cod);return x?x[1]:'';}
 
 /* ---- acciones ---- */
-A.tab=t=>{TAB=t;render();};
+A.tab=t=>{if(t==='cruce')t='cruceC';TAB=t;render();};
 A.setEmp=r=>{DB.activa=r||null;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.ver=null;save();render();};
 A.crearEmp=()=>{
   const ruc=$('#nRuc').value.trim(),nom=$('#nNom').value.trim();
@@ -1459,16 +1464,26 @@ async function stgInfo(){
 }
 
 /* ================= vistas ================= */
-const TABS=[['emp','Empresas'],['hist','Histórico y reglas'],['fuentes','Fuentes'],['proc','Registro de Compras'],['ventas','Registro de Ventas'],['sire','API SIRE (SUNAT)'],['cruce','Conciliación SIRE'],['detr','Detracciones'],['r4','Renta 4.ª categoría'],['maest','Datos maestros'],['usr','Usuarios'],['his','Historial'],['fmt','Formato Excel'],['ssco','Excluidos SSCO'],['cfg','Configuración general'],['resp','Respaldo']];
+const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
+ ['fuentes','Fuentes',[['fuentes','Cargar fuentes'],['sire','API SIRE (SUNAT)']]],
+ ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
+ ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas']]],
+ ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
+ ['ajustes','Ajustes',[['emp','Empresas'],['hist','Plan contable y reglas'],['maest','Datos maestros'],['cfg','Configuración general'],['resp','Respaldo'],['usr','Usuarios']]]];
+const TABS=GROUPS.flatMap(g=>g[2]);
+const grupoDe=t=>GROUPS.find(g=>g[2].some(x=>x[0]===t))||GROUPS[0];
 let RENDER_EMP;
 function render(){
   if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
-  $('#tabs').innerHTML=TABS.map(([k,l])=>{const ns=k==='ssco'?sscoComps().filter(c=>!c.sscoReinc).length:0;return `<button class="${TAB===k?'on':''}" ${ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${ns?' ('+ns+')':''}</button>`;}).join('');
+  {const g0=grupoDe(TAB),ns=sscoComps().filter(c=>!c.sscoReinc).length;
+   $('#tabs').innerHTML=GROUPS.map(g=>`<button class="${g===g0?'on':''}" ${g[0]==='compras'&&ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${g[2][0][0]}')">${g[1]}${g[0]==='compras'&&ns?' ('+ns+')':''}</button>`).join('');
+   $('#subtabs').className=g0[2].length>1?'sub':'';
+   $('#subtabs').innerHTML=g0[2].length>1?g0[2].map(([k,l])=>{const n=k==='ssco'?ns:0;return `<button class="${TAB===k?'on':''}" ${n?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${n?' ('+n+')':''}</button>`;}).join(''):'';}
   {const nv=$('#tabs'),on=nv&&nv.querySelector('.on');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=Math.max(0,on.offsetLeft-(nv.clientWidth-on.offsetWidth)/2);}   // en celular el menú se desliza: deja visible la pestaña activa
   {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
@@ -1699,6 +1714,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/copiar-sire.js"></script>
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
+<script src="js/inicio.js"></script>
 <script src="js/respaldo-preview.js"></script>
 <script src="js/maestros-semilla.js"></script>
 <script src="js/maestros.js"></script>

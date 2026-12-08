@@ -96,5 +96,16 @@ with sync_playwright() as p:
     pg.evaluate("A.setPer('2026-09')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Período de trabajo")
     check("septiembre 2026" in pg.inner_text("#view").lower() or "setiembre 2026" in pg.inner_text("#view").lower(), "el período global gobierna Registro de Compras")
     check(pg.evaluate("!document.querySelector('#fComp')&&!document.querySelector('#fVta')"), "Registro de Compras/Ventas ya no duplican la carga de archivos")
+    # 9) Inicio: estado del mes, siguiente paso y logo por empresa
+    import base64
+    png = tmp / "logo.png"; png.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
+    pg.evaluate("A.setPer('2026-10')"); pg.evaluate("A.tab('inicio')"); pg.wait_for_selector("text=Siguiente paso sugerido")
+    t = pg.inner_text("#view")
+    check("Estado de" in t and "SIRE Compras" in t and "Cruce Ventas" in t, "Inicio: semáforo del mes con fuentes y cruces")
+    pg.set_input_files("#inLogo", str(png)); pg.click("button:text-is('Guardar logo')"); pg.wait_for_selector("img[alt='Logo']")
+    check(pg.evaluate("emp().logo&&emp().logo.startsWith('data:image/png')"), "el logo se guarda por empresa")
+    pg.evaluate("A.tab('detr')"); check("Detracciones" in pg.inner_text("#subtabs") and "Renta 4.ª categoría" in pg.inner_text("#subtabs"), "Impuestos agrupa Detracciones y Renta 4.ª")
+    pg.evaluate("A.tab('emp')"); st = pg.inner_text("#subtabs")
+    check(all(x in st for x in ["Empresas","Plan contable y reglas","Datos maestros","Respaldo"]), "Ajustes agrupa empresas, plan, maestros, configuración y respaldo")
     check(not errores, "sin errores de JavaScript: " + "; ".join(errores[:2]))
 print("\nFALLOS:", len(fallos)); sys.exit(1 if fallos else 0)

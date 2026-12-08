@@ -37,7 +37,8 @@ with sync_playwright() as p:
     pg.route("**/config.js", lambda r: r.fulfill(content_type="application/javascript", body="window.SIRE_CONFIG={};"))
     pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Cruce && typeof render==='function' && DB")
     pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
-    check("Registro de Compras" in pg.inner_text("#tabs") and "Conciliación SIRE" in pg.inner_text("#tabs"), "la pestaña nueva convive con Registro de Compras (exportación a Contasis)")
+    pg.evaluate("A.tab('cruce')")
+    check(all(x in pg.inner_text("#tabs") for x in ["Inicio","Fuentes","Compras","Ventas","Impuestos","Ajustes"]) and "Revisar y exportar" in pg.inner_text("#subtabs"), "menú de 6 grupos; el cruce convive con «Revisar y exportar» (exportación a Contasis)")
     pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
     pg.set_input_files("#cx_compras_erp", str(erp)); pg.click("button[onclick=\"Cruce.cargar('compras','erp')\"]")
     pg.wait_for_selector("text=4 comprobantes de 10/2026"); 

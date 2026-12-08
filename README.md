@@ -150,3 +150,12 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - «Registro de Compras» y «Registro de Ventas» ya no cargan archivos; se alimentan de la API, de «Copiar comprobantes del SIRE al Registro» o de lo ya guardado.
 - Lo ya guardado en el Registro desde el SIRE se puede pasar a la fuente SIRE con un botón (solo si todo lo de ese período viene del SIRE).
 - Siguen: Fase 2 (Compras unificada), Fase 3 (Ajustes/Impuestos/Ventas), Fase 4 (Inicio con semáforo y logo).
+
+## Fases 2–4 hechas: menú de 6 grupos
+- **Inicio** (`js/inicio.js`): logo por empresa (se guarda reducido en los datos de la empresa y viaja con la sincronización), semáforo del mes (fuentes, cruces, registro, exportación) y siguiente paso sugerido.
+- **Fuentes**: Cargar fuentes · API SIRE (SUNAT).
+- **Compras**: 1 · Cruce SIRE vs ContaSis → 2 · Revisar y exportar → Historial de exportaciones · Formato Excel · Excluidos SSCO.
+- **Ventas**: 1 · Cruce SIRE vs ContaSis → 2 · Registro de Ventas (el cruce usa la misma lógica; solo se fija el registro).
+- **Impuestos**: Detracciones · Renta 4.ª categoría.
+- **Ajustes**: Empresas · Plan contable y reglas · Datos maestros · Configuración general · Respaldo · Usuarios.
+- Las claves internas de pestaña no cambiaron (`A.tab('proc')`, `'detr'`, …); `A.tab('cruce')` abre el cruce de Compras.
