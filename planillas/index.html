@@ -786,11 +786,11 @@ function calcMes(w,per,periodo){
    NAVEGACIÓN
    ========================================================= */
 const TABS=[
-  ["empresas","Empresas"],["trabajadores","Trabajadores"],["planilla","Planilla mensual"],["dcto","Dctos."],["beneficios","Beneficios sociales"],["quinta","Quinta categoría"],["honorarios","Honorarios 4ta"],
+  ["empresas","Empresas"],["trabajadores","Trabajadores"],["planilla","Planilla mensual"],["dcto","Dctos."],["beneficios","Beneficios sociales"],["vacaciones","Vacaciones"],["quinta","Quinta categoría"],["honorarios","Honorarios 4ta"],
   ["conceptos","Conceptos"],["afp","AFP / ONP"],["regimenes","Regímenes"],["parametros","Parámetros"]
 ];
 TABS.push(["cuenta","Mi cuenta"]);
-const REP_TABS=["trabajadores","planilla","beneficios","cuenta"];
+const REP_TABS=["trabajadores","planilla","beneficios","vacaciones","cuenta"];
 const tabsRol=()=>isAdmin()?TABS:TABS.filter(t=>REP_TABS.includes(t[0])||(t[0]==="dcto"&&canPlan())||(t[0]==="quinta"&&canPlan())||(t[0]==="honorarios"&&canGest()));
 let tab=(location.hash||"").slice(1); if(!TABS.find(t=>t[0]===tab))tab="trabajadores";
 window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(ROLE&&tabsRol().find(t=>t[0]===h)){tab=h;render()}});
@@ -812,7 +812,7 @@ function renderHdr(){
   <button class="pill" title="Editar RMV" onclick="go('parametros')">RMV ${S_(r)}${nx?` → ${S_(nx.monto)} desde ${nx.desde}`:""}</button>`;
 }
 function needEmp(){if(S.empresas.length&&emp(empSel))return false;$("#main").innerHTML=`<div class="card"><div class="empty">${isAdmin()?`Primero crea una empresa (RUC, razón social y régimen laboral).<br><br><button class="btn pri" onclick="go('empresas');formEmp()">+ Nueva empresa</button>`:"No se encontró la información de tu empresa. Comunícate con el administrador."}</div></div>`;return true}
-function render(){renderNav();renderHdr();if(!tabsRol().find(t=>t[0]===tab))tab=tabsRol()[0][0];if(["trabajadores","planilla","dcto","beneficios","quinta","honorarios"].includes(tab)&&needEmp())return;({quinta:vQuinta,honorarios:vHon,dcto:vDcto,cuenta:vCuenta,empresas:vEmp,trabajadores:vTrab,planilla:vPlan,beneficios:vBen,conceptos:vConc,afp:vAfp,regimenes:vReg,parametros:vPar})[tab]()}
+function render(){renderNav();renderHdr();if(!tabsRol().find(t=>t[0]===tab))tab=tabsRol()[0][0];if(["trabajadores","planilla","dcto","beneficios","vacaciones","quinta","honorarios"].includes(tab)&&needEmp())return;({quinta:vQuinta,honorarios:vHon,dcto:vDcto,cuenta:vCuenta,empresas:vEmp,trabajadores:vTrab,planilla:vPlan,beneficios:vBen,vacaciones:vVac,conceptos:vConc,afp:vAfp,regimenes:vReg,parametros:vPar})[tab]()}
 
 /* ---------- Diálogo ---------- */
 function openDlg(html){$("#dlg").innerHTML=html;$("#ov").classList.add("on");$("#ov").scrollTop=0}
@@ -971,7 +971,7 @@ function saveTrab(id){
   const w={id:id||uid(),tipoDoc:g("tipoDoc"),dni:g("dni"),nombres:g("nombres"),apellidoPaterno:g("apellidoPaterno"),apellidoMaterno:g("apellidoMaterno"),apellidos:[g("apellidoPaterno"),g("apellidoMaterno")].filter(Boolean).join(" "),tipoTrabajoAfp:g("tipoTrabajoAfp")||"N",direccion:g("direccion"),correo:g("correo"),telefono:g("telefono"),puesto:g("puesto"),
     empresaId:g("empresaId"),fechaIngreso:g("fechaIngreso"),fechaCese:g("fechaCese"),sueldo:r2(num(g("sueldo"))),sueldoHist:shTmp.filter(x=>x.desde).map(x=>({desde:x.desde,monto:r2(num(x.monto))})).sort((a,b)=>a.desde.localeCompare(b.desde)),quinta:r2(num(g("quinta"))),activo:f.activo.checked,
     banco:g("banco"),cuenta:g("cuenta"),cci:g("cci"),pension:g("pension"),afpId:g("afpId"),tipoComision:g("tipoComision"),cuspp:g("cuspp"),salud:g("salud"),sctr:f.sctr.checked,conceptos:[],
-    ...ubiVals(f),codigo:g("codigo"),fechaNac:g("fechaNac"),hijos:g("hijos"),categoria:g("categoria"),periodicidad:g("periodicidad"),contrato:g("contrato"),fechaFinContrato:g("fechaFinContrato"),horasDia:num(g("horasDia"))||8};
+    ...ubiVals(f),codigo:g("codigo"),fechaNac:g("fechaNac"),hijos:g("hijos"),categoria:g("categoria"),periodicidad:g("periodicidad"),contrato:g("contrato"),fechaFinContrato:g("fechaFinContrato"),horasDia:num(g("horasDia"))||8,...(((S.trabajadores.find(x=>x.id===id)||{}).vacInicial)?{vacInicial:S.trabajadores.find(x=>x.id===id).vacInicial}:{})};
   f.querySelectorAll(".cc:checked").forEach(cb=>{const cid=cb.dataset.id;const mi=f.querySelector(`.cm[data-id="${cid}"]`);const a={id:cid};if(mi)a.monto=r2(num(mi.value));w.conceptos.push(a)});
   const errs=[];
   const eS=erroresSueldo(f);if(eS.length){$("#ferr").innerHTML=eS.map(esc).join("<br>");return}
@@ -1374,6 +1374,7 @@ function saveAjuste(wid){
   const ej=jorErrores();if(ej.length){$("#jorErr").innerHTML=ej.map(esc).join("<br>");return}
   if(extrasTmp.some(x=>num(x.monto)&&!String(x.nombre||"").trim()&&!x.plame))return toast("Indica la descripción o el código PLAME de cada ingreso o descuento eventual");   // así la boleta no lleva rótulos genéricos
   if(f.nuevoSueldo.value!==""){const e=validaRmv(f.nuevoSueldo.value,perSel+"-01",esParcial(wk));if(e)return toast("La nueva remuneración "+e);setSueldoDesde(wk,perSel,num(f.nuevoSueldo.value))}
+  if(!num(f.diasVac.value)&&extrasTmp.some(x=>num(x.monto)>0&&/vacac/i.test(x.nombre||"")))return toast("Registraste un pago de vacaciones sin la cantidad de días: indica los «Días de vacaciones en este mes» para descontarlos del saldo vacacional");
   const numOrEmpty=v=>v===""?"":r2(num(v));
   ["vacIni","vacFin"].forEach(k=>p[k]=f[k].value);
   ["diasVac","horasLab","heHoras","heHoras35","heMonto","movilidad","ctsPago","grati","bonif","quinta","otroEmp"].forEach(k=>p[k]=numOrEmpty(f[k].value));
@@ -2057,6 +2058,71 @@ function aplicarCargaPlan(x){
 async function descargar(filename,data,type){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);toast("Archivo descargado");
+}
+
+
+/* =========================================================
+   VISTA: VACACIONES (control de saldo por trabajador)
+   Devengo prorrateado (años + meses/12 + días/360) × días anuales del régimen.
+   Tiempo parcial: 6 días al año (criterio de la Res. 826-2023-SUNAFIL/TFL-Primera Sala; no es norma legal).
+   Gozados = «días ya gozados antes del sistema» (w.vacInicial) + días de vacaciones de cada mes (diasVac de Ajustar).
+   Valorización = remuneración computable ÷ 30 × saldo. No se descuentan faltas: la ley las trata en el récord vacacional.
+   ========================================================= */
+const VAC_PARCIAL=6;
+const vacAnual=w=>esParcial(w)?VAC_PARCIAL:regW(w).vacDias;
+/** Días devengados desde el ingreso hasta la fecha (o el cese) */
+function vacDevengados(w,hasta){
+  const fi=parseD(w.fechaIngreso);if(!fi)return 0;
+  let fin=hasta||new Date();const fc=parseD(w.fechaCese);if(fc&&fc<fin)fin=fc;
+  const t=tiempo(fi,fin),an=vacAnual(w);
+  return r2(t.a*an+t.m*an/12+t.d*an/360);
+}
+/** Días gozados registrados en los meses cargados (hasta la fecha) */
+function vacGozadosMeses(w,hastaYM){
+  let n=0;Object.entries(S.periodos||{}).forEach(([per,m])=>{if(per<=hastaYM&&m&&m[w.id])n+=num(m[w.id].diasVac)});return n;
+}
+/** Faltas de los últimos 12 meses (según los meses cargados), solo informativo */
+function vacFaltas12(w,hasta){
+  let n=0;const d=hasta||new Date();
+  for(let i=0;i<12;i++){const x=addMonths(new Date(d.getFullYear(),d.getMonth(),1),-i),per=x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0"),pd=(S.periodos[per]||{})[w.id];
+    if(pd&&diasPlanilla(w,per)>0){try{n+=calcMes(w,pd,per).faltas||0}catch(e){}}}
+  return n;
+}
+function vacSaldo(w,hasta){
+  const hoyD=hasta||new Date(),ym=hoyD.getFullYear()+"-"+String(hoyD.getMonth()+1).padStart(2,"0");
+  const dev=vacDevengados(w,hoyD),ini=num(w.vacInicial),mes=vacGozadosMeses(w,ym),goz=r2(ini+mes),saldo=r2(dev-goz);
+  const rc=remComputable(conSueldo(w,ym),rmvAt()),valor=saldo>0?r2(rc/30*saldo):0;
+  return{dev,ini,mes,goz,saldo,rc,valor,anual:vacAnual(w),faltas:r2(vacFaltas12(w,hoyD))};
+}
+const VAC_CARGADO=new Set();
+async function vacCargarTodo(){
+  if(!sb||VAC_CARGADO.has(empSel))return;
+  const rows=await fetchAll("periodos",q=>q.eq("empresa_id",empSel));
+  rows.forEach(r=>{if(!PER_LOADED.has(r.periodo))mergePer([r])});VAC_CARGADO.add(empSel);
+}
+function setVacIni(id,v){
+  if(!canTrab())return;const w=S.trabajadores.find(x=>x.id===id);if(!w)return;
+  const n=Math.max(0,r2(num(v)));if(n)w.vacInicial=n;else delete w.vacInicial;
+  persist("trabajadores",w);vVac();toast("Saldo inicial guardado");
+}
+function vVac(){
+  const e=empSel,TE=trabEmp();
+  if(!VAC_CARGADO.has(e)&&sb){$("#main").innerHTML=`<div class="card"><div class="empty">Cargando el historial de vacaciones…</div></div>`;vacCargarTodo().then(()=>{if(tab==="vacaciones"&&empSel===e)vVac()}).catch(x=>{$("#main").innerHTML=`<div class="card"><div class="empty">No se pudo cargar: ${esc(x.message||x)}</div></div>`});return}
+  if(!TE.length){$("#main").innerHTML=`<div class="card"><div class="empty">Registra trabajadores en esta empresa para controlar sus vacaciones.</div></div>`;return}
+  const f1=n=>String(r2(n)).replace(/\.0+$/,""),filas=TE.filter(w=>w.activo!==false||!w.fechaCese||true).map(w=>{
+    const v=vacSaldo(w),parc=esParcial(w),R=regW(w),cl=v.saldo<0?"bad":v.saldo>=v.anual?"warn":"ok";
+    const av=[];if(v.faltas>10)av.push(`${f1(v.faltas)} faltas en 12 meses: revisa el récord vacacional (D.Leg. 713, arts. 10 y 12)`);
+    return `<tr><td>${esc(nombreT(w))}</td><td>${esc(R.nombre)}${parc?' <span class="tag warn" title="Criterio de la Res. 826-2023-SUNAFIL/TFL-Primera Sala (no es norma legal)">tiempo parcial</span>':""}</td>
+    <td class="n">${v.anual}</td><td>${esc(w.fechaIngreso||"—")}${w.fechaCese?" → "+esc(w.fechaCese):""}</td><td class="n">${f1(v.dev)}</td>
+    <td class="n"><input type="number" min="0" step="0.5" style="width:70px;text-align:right" value="${v.ini||""}" placeholder="0" ${canTrab()?"":"disabled"} onchange="setVacIni('${w.id}',this.value)"></td>
+    <td class="n">${f1(v.mes)}</td><td class="n"><span class="tag ${cl}">${f1(v.saldo)}</span></td><td class="n">${v.saldo>0?S_(v.valor):"—"}</td>
+    <td>${av.map(a=>`<span class="tag bad">${esc(a)}</span>`).join(" ")}</td></tr>`}).join("");
+  const tot=TE.reduce((a,w)=>a+vacSaldo(w).valor,0);
+  $("#main").innerHTML=`<div class="card"><h2>Vacaciones – saldo por trabajador</h2>
+  <p class="hint">Devengo prorrateado desde la fecha de ingreso hasta hoy: <b>General (D.L. 728) 30 días al año · Micro y Pequeña empresa 15 · tiempo parcial 6</b> (este último, según la Res. N° 826-2023-SUNAFIL/TFL-Primera Sala, un criterio administrativo no vinculante). <b>Saldo = devengados − gozados.</b> Los días gozados salen de «Días de vacaciones en este mes» en <b>Planilla mensual › Ajustar</b> y del campo «ya gozados antes del sistema». Valorización = remuneración computable ÷ 30 × saldo. No se descuentan faltas; si superan 10 en 12 meses se avisa para revisar el récord.</p>
+  <div style="overflow-x:auto"><table><thead><tr><th>Trabajador</th><th>Régimen</th><th>Días/año</th><th>Ingreso</th><th>Devengados</th><th>Ya gozados antes del sistema</th><th>Gozados en planillas</th><th>Saldo (días)</th><th>Valorización</th><th>Avisos</th></tr></thead><tbody>${filas}</tbody>
+  <tfoot><tr><td colspan="8"><b>Total valorizado de saldos a favor</b></td><td class="n"><b>${S_(tot)}</b></td><td></td></tr></tfoot></table></div>
+  <p class="hint" style="margin-top:8px">Referencial: la valorización usa la remuneración computable actual. Un saldo negativo indica vacaciones adelantadas.</p></div>`;
 }
 
 /* =========================================================

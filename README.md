@@ -184,3 +184,14 @@ Ventas → «Formato Excel» genera el Excel con la plantilla oficial de NewCont
 
 ### Archivos del SIRE: solo datos
 Los ZIP que baja la función `sire-sync` son **temporales**: al terminar de cargar las filas, la app pide `liberar` y el ZIP se borra de Storage (queda el ticket como historial). En «API SIRE» hay un botón «Verificar archivos guardados» que, para los ZIP que quedaron de cargas anteriores, comprueba que todos sus comprobantes ya estén como datos y solo entonces permite eliminarlos.
+
+
+## Planillas PRo: pestaña Vacaciones
+
+Control del saldo vacacional por trabajador, sin cambios en la base de datos:
+
+- **Devengo** prorrateado desde la fecha de ingreso hasta hoy (o el cese): años × días anuales + meses/12 + días/360. Días anuales: los de cada régimen (General D.L. 728: 30; Micro y Pequeña: 15). Tiempo parcial: **6 días**, según la Res. N° 826-2023-SUNAFIL/TFL-Primera Sala, que es un criterio administrativo no vinculante (no hay norma legal expresa).
+- **Gozados** = «ya gozados antes del sistema» (campo editable por trabajador, `vacInicial`) + los «Días de vacaciones en este mes» registrados en Planilla mensual › Ajustar.
+- **Saldo** = devengados − gozados; **valorización** = remuneración computable ÷ 30 × saldo.
+- No se descuentan faltas: el D.Leg. 713 las trata en el récord vacacional. Si hay más de 10 faltas en 12 meses se muestra un aviso para revisarlo.
+- Un pago de vacaciones registrado como ingreso eventual sin los días se rechaza al guardar el ajuste.

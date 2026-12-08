@@ -83,6 +83,25 @@ with sync_playwright() as p:
     pg.wait_for_function("(()=>{try{const w=document.getElementById('plFrame').contentWindow;return !w.__viejo&&w.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
     check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
 
+    # ---- Vacaciones: devengo, saldo y valorización ----
+    PL(pg,"go('vacaciones')"); pg.wait_for_timeout(600)
+    check("Vacaciones – saldo por trabajador" in PL(pg,"document.getElementById('main').innerText"), "existe la pestaña Vacaciones")
+    an = PL(pg,"regW(S.trabajadores[0]).vacDias")
+    check(PL(pg,"vacDevengados(S.trabajadores[0],new Date(2026,11,31))")==an, f"un año completo devenga los días anuales del régimen ({an})")
+    check(abs(PL(pg,"vacDevengados(S.trabajadores[0],new Date(2026,5,30))")-an/2)<0.01, "seis meses devengan la mitad (prorrata)")
+    PL(pg,"S.trabajadores[0].contrato='Tiempo parcial (menos de 4 horas diarias)';S.trabajadores[0].horasDia=3.5")
+    check(PL(pg,"vacDevengados(S.trabajadores[0],new Date(2026,11,31))")==6, "tiempo parcial: 6 días al año (Res. 826-2023-SUNAFIL/TFL-Primera Sala)")
+    PL(pg,"delete S.trabajadores[0].contrato;delete S.trabajadores[0].horasDia")
+    PL(pg,"S.periodos['2026-03']=S.periodos['2026-03']||{};S.periodos['2026-03']['w-demo-1']={diasVac:5}")
+    PL(pg,"S.trabajadores[0].vacInicial=2")
+    v = PL(pg,"JSON.stringify(vacSaldo(S.trabajadores[0],new Date(2026,11,31)))"); v = json.loads(v)
+    check(v["goz"]==7 and abs(v["saldo"]-(an-7))<0.01, "saldo = devengados − (iniciales + días de Ajustar)")
+    check(abs(v["valor"]-round(v["rc"]/30*v["saldo"],2))<0.011, "valorización = remuneración computable ÷ 30 × saldo")
+    PL(pg,"vVac()"); check("Total valorizado" in PL(pg,"document.getElementById('main').innerText"), "la tabla de saldos se dibuja")
+    PL(pg,"setVacIni('w-demo-1','3')"); pg.wait_for_timeout(1200)
+    check(next(x for x in BD["pl_trabajadores"] if x["id"]=="w-demo-1")["data"].get("vacInicial")==3, "los días gozados antes del sistema se guardan en la nube")
+    PL(pg,"go('trabajadores')")
+
 
 
     # ---- Renta 4.ª categoría se alimenta de Planillas PRo ----
