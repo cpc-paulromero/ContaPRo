@@ -130,6 +130,16 @@ with sync_playwright() as p:
     pg.evaluate("A.tab('fmtV')"); pg.wait_for_selector("text=Formato Excel de Ventas")
     tv = pg.inner_text("#view")
     check("A exportar" in tv and "se exportan todos" in tv, "Formato Excel de Ventas: sin ContaSis real exporta todos los comprobantes")
+    # cuentas sugeridas desde el plan cuando la empresa no configuró nada, y campos escritos sin pulsar «Guardar»
+    pg.evaluate("window._pl0=emp().plan;emp().plan=_pl0.concat([['701','VENTAS'],['70121','TERCEROS - Mercaderias - Venta Local'],['70111','TERCEROS - Mercaderias - Ventas de Exportación'],['12','CUENTAS POR COBRAR'],['12121','TERCEROS - Facturas por cobrar emitidas']]);emp().cfg.ventasCtas={};render()")
+    with pg.expect_download() as ds: pg.evaluate("A.generarVentas(false)")
+    xs = zipfile.ZipFile(ds.value.path()).read("xl/worksheets/sheet1.xml").decode()
+    check(">70121<" in xs and ">12121<" in xs, "Excel de Ventas: sin configurar, toma la cuenta 70 (venta local) y la 12 del plan de la empresa")
+    pg.fill("#cv_base", "701")   # sin pulsar Guardar ni salir del campo
+    with pg.expect_download() as ds2: pg.evaluate("A.generarVentas(false)")
+    xs2 = zipfile.ZipFile(ds2.value.path()).read("xl/worksheets/sheet1.xml").decode()
+    check(">701<" in xs2 and pg.evaluate("emp().cfg.ventasCtas.base")=="701", "Excel de Ventas: lo escrito en el campo se usa y se guarda aunque no pulses Guardar")
+    pg.evaluate("emp().plan=window._pl0;emp().cfg.ventasCtas={};render()")
     c1, c2, c3 = pg.evaluate("emp().plan.slice(0,3).map(x=>x[0])")
     pg.fill("#cv_base", "99999"); pg.evaluate("A.guardarCtasV()"); pg.wait_for_timeout(200)
     check(pg.evaluate("emp().cfg.ventasCtas")!={"base":"99999"}, "cuentas contables de Ventas: una cuenta que no está en el plan no se guarda")

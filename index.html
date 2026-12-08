@@ -1069,11 +1069,20 @@ function vSunat(mod){
 /* cuentas contables del Excel de Ventas: una por empresa para todas las líneas (e.cfg.ventasCtas) y, si se quiere, una distinta por comprobante (e.cfg.ventasLinea) */
 const CTAS_V=[['base','Base imponible (col. AB)'],['otros','Otros tributos y cargos (col. AC; vacía = la de base)'],['total','Total del comprobante (col. AD)'],['icbper','ICBPER (col. AR)']];
 const kV=r=>Concil.keyOf('ventas',r);
-function ctasVDe(e,r){const g=(e.cfg.ventasCtas)||{},l=((e.cfg.ventasLinea)||{})[kV(r)]||{};const o={};for(const [k] of CTAS_V)o[k]=l[k]||g[k]||'';return o;}
+/* Sugerencia desde el plan vigente de la empresa (maestro + ajustes propios): hojas 70… (ingreso), 12… (por cobrar) y 40… ICBPER. Solo se usa si la empresa no configuró la cuenta. */
+let _sugV=null;
+function sugerirCtasV(e){
+  if(_sugV&&_sugV.plan===e.plan&&_sugV.n===(e.plan||[]).length)return _sugV.o;
+  const pl=e.plan||[],cods=pl.map(x=>String(x[0])),hoja=x=>!cods.some(c=>c!==x[0]&&c.startsWith(String(x[0])));
+  const pick=(pre,pref)=>{const h=pl.filter(x=>String(x[0]).startsWith(pre)&&hoja(x));return (h.find(x=>pref.every(r=>r.test(x[1]||'')))||h[0]||[])[0]||'';};
+  const o={base:pick('70',[/terceros/i,/venta local/i]),total:pick('12',[/terceros/i,/(factura|comprobante)/i]),icbper:pick('40',[/(icbper|bolsa)/i])};
+  _sugV={plan:e.plan,n:(e.plan||[]).length,o};return o;
+}
+function ctasVDe(e,r){const g=(e.cfg.ventasCtas)||{},l=((e.cfg.ventasLinea)||{})[kV(r)]||{},sg=sugerirCtasV(e);const o={};for(const [k] of CTAS_V)o[k]=l[k]||g[k]||(k==='otros'?'':sg[k]||'');return o;}
 function filaVentas(e,r){return FormatoVentas.fila(r,{condicion:e.cfg.condicion,ctas:ctasVDe(e,r)});}
-A.guardarCtasV=()=>{const e=emp(),o={};
-  for(const [k,l] of CTAS_V){const v=($('#cv_'+k).value||'').trim();if(v&&!planOk(v))return toast(`La cuenta ${v} (${l.split(' (')[0]}) no existe en el plan de cuentas.`,'err');if(v)o[k]=v;}
-  e.cfg.ventasCtas=o;save();render();toast('Cuentas contables de Ventas guardadas para '+e.nombre+'.');};
+A.guardarCtasV=(silencioso)=>{const e=emp(),o={};
+  for(const [k,l] of CTAS_V){const el=$('#cv_'+k);if(!el)return true;const v=(el.value||'').trim();if(v&&!planOk(v)){toast(`La cuenta ${v} (${l.split(' (')[0]}) no existe en el plan de cuentas.`,'err');return false;}if(v)o[k]=v;}
+  e.cfg.ventasCtas=o;save();if(!silencioso){render();toast('Cuentas contables de Ventas guardadas para '+e.nombre+'.');}return true;};
 A.ctaLineaV=(i,k,v)=>{const e=emp(),x=ventasAExportar();const r=x.lista&&x.lista[i];if(!r)return;v=String(v||'').trim();
   if(v&&!planOk(v)){toast(`La cuenta ${v} no existe en el plan de cuentas.`,'err');return render();}
   e.cfg.ventasLinea=e.cfg.ventasLinea||{};const key=kV(r),l=Object.assign({},e.cfg.ventasLinea[key]||{});
@@ -1097,7 +1106,8 @@ function vFmtV(){
   const gv=e.cfg.ventasCtas||{};
   h+=`<datalist id="dlCtasV">${(e.plan||[]).filter(c=>/^[1479]/.test(c[0])).map(c=>`<option value="${esc(c[0])}">${esc(c[1])}</option>`).join('')}</datalist>
    <div class="card"><h2>Cuentas contables de ${esc(e.nombre)}</h2><p class="muted small">Se escriben en todas las líneas del Excel. Deben existir en el plan de cuentas de la empresa${e.plan&&e.plan.length?'':' (esta empresa aún no tiene plan cargado: no se validan)'}. Si una línea necesita otra cuenta, cámbiala en la tabla de abajo.</p>
-   <div class="row">${CTAS_V.map(([k,l])=>`<div><label>${esc(l)}</label><input id="cv_${k}" list="dlCtasV" value="${esc(gv[k]||'')}" style="width:130px"></div>`).join('')}<button class="b p" onclick="A.guardarCtasV()">Guardar cuentas</button></div></div>`;
+   <div class="row">${CTAS_V.map(([k,l])=>`<div><label>${esc(l)}</label><input id="cv_${k}" list="dlCtasV" value="${esc(gv[k]||'')}" placeholder="${esc(k==='otros'?'(la de base)':sugerirCtasV(e)[k]||'')}" style="width:130px" onchange="A.guardarCtasV(true)"></div>`).join('')}<button class="b p" onclick="A.guardarCtasV()">Guardar cuentas</button></div>
+   <p class="muted small" style="margin-top:6px">Lo que escribas se guarda al salir del campo. Si dejas un campo vacío, se usa la cuenta sugerida del plan (se ve en gris), y si el plan no tiene una cuenta adecuada, la columna sale vacía. El formato de ContaSis no tiene columna para la cuenta del IGV (4011): ContaSis la asigna al importar.</p></div>`;
   if(x.carga==='sinSire')return h+`<div class="card"><div class="msg m-warn">No hay RVIE (SIRE ventas) cargado para ${mm}. Cárgalo en <b>Fuentes</b> (por API o archivo).</div></div>`;
   const n2=v=>fmt(Math.round((+v||0)*100)),l=x.lista;
   const tot=k=>l.reduce((a,r)=>a+Math.round((+r[k]||0)*100),0);
@@ -1112,6 +1122,7 @@ function vFmtV(){
   return h;
 }
 A.generarVentas=async(conCab)=>{
+  if(A.guardarCtasV(true)===false)return;
   const e=emp(),x=ventasAExportar();
   if(x.carga!=='ok'||!x.lista.length)return toast('No hay comprobantes de venta para exportar en este período.','err');
   try{
