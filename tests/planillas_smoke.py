@@ -1,0 +1,85 @@
+"""Prueba de humo: Planillas PRo dentro de PRoConta con un «Supabase» simulado en memoria (sin red).
+Ejecutar:  python3 tests/planillas_smoke.py"""
+import functools, http.server, socketserver, threading, json, time, urllib.parse, uuid
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT)); handler.log_message = lambda *a, **k: None
+httpd = socketserver.TCPServer(("127.0.0.1", 0), handler); PORT = httpd.server_address[1]
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+fallos = []
+def check(ok, msg):
+    print(("✔ " if ok else "✘ ") + msg)
+    if not ok: fallos.append(msg)
+
+RUC = "20999999991"
+BD = {"lmi_empresas": [], "pl_empresa_cfg": [], "pl_trabajadores": [], "pl_periodos": [], "pl_prestadores4ta": [], "pl_ajustes": []}
+CLAVE = {"lmi_empresas": ["id"], "pl_empresa_cfg": ["empresa_id"], "pl_trabajadores": ["id"], "pl_periodos": ["empresa_id", "periodo"], "pl_prestadores4ta": ["id"], "pl_ajustes": ["clave"]}
+def filtrar(tabla, qs):
+    filas = BD[tabla]
+    for k, v in qs.items():
+        if k in ("select", "order", "limit", "offset", "on_conflict"): continue
+        if v.startswith("eq."): filas = [f for f in filas if str(f.get(k)) == v[3:]]
+    return filas
+def api(route):
+    req = route.request; u = urllib.parse.urlparse(req.url); tabla = u.path.split("/rest/v1/")[-1]
+    qs = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+    if tabla not in BD: return route.fulfill(status=404, body="{}")
+    if req.method == "GET":
+        f = filtrar(tabla, qs); off = int(qs.get("offset", 0)); lim = int(qs.get("limit", 100000))
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps(f[off:off + lim]))
+    if req.method == "POST":
+        filas = json.loads(req.post_data); filas = filas if isinstance(filas, list) else [filas]
+        for fila in filas:
+            if tabla == "lmi_empresas": fila = dict(fila, id=str(uuid.uuid4()))
+            ex = next((x for x in BD[tabla] if all(x.get(c) == fila.get(c) for c in CLAVE[tabla])), None)
+            if ex: ex.update(fila)
+            else: BD[tabla].append(dict(fila))
+        return route.fulfill(status=201, body="")
+    if req.method == "DELETE":
+        quitar = filtrar(tabla, qs); BD[tabla] = [x for x in BD[tabla] if x not in quitar]
+        return route.fulfill(status=204, body="")
+    route.fulfill(status=405, body="{}")
+
+def PL(pg, expr):
+    return pg.evaluate("e=>plFrame.contentWindow.eval(e)", expr)
+
+with sync_playwright() as p:
+    ctx = p.chromium.launch().new_context(viewport={"width": 1300, "height": 900})
+    ses = {"access_token": "t", "refresh_token": "r", "expires_at": int(time.time() * 1000) + 3600000, "user": {"id": "u1", "email": "paul@x.pe"}}
+    ctx.add_init_script("localStorage.setItem('sire_contasis_session', %s)" % json.dumps(json.dumps(ses)))
+    pg = ctx.new_page(); errores = []; pg.on("pageerror", lambda e: errores.append(str(e)))
+    ctx.route("https://bninshfcenjsiuyhzyja.supabase.co/rest/v1/**", api)
+    ctx.route("https://bninshfcenjsiuyhzyja.supabase.co/auth/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
+    ctx.route("https://bninshfcenjsiuyhzyja.supabase.co/functions/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
+    pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Planillas && typeof render==='function' && DB")
+    pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
+    check("Planillas PRo" in pg.inner_text("#tabs"), "el menú de PRoConta tiene el grupo «Planillas PRo»")
+    pg.evaluate("A.tab('plan')")
+    pg.wait_for_function("document.getElementById('plFrame') && document.getElementById('plFrame').style.display==='block'")
+    check(len(BD["lmi_empresas"]) == 1 and BD["lmi_empresas"][0]["ruc"] == RUC, "la empresa activa se registra en lmi_empresas (maestro común)")
+    fr = pg.frame_locator("#plFrame")
+    pg.wait_for_function("(()=>{try{const f=document.getElementById('plFrame').contentWindow;return f.eval('S.empresas.length')===1&&f.document.getElementById('app').style.display===''}catch(e){return false}})()", timeout=15000)
+    check(pg.evaluate("document.getElementById('view').style.display")=="none", "la vista de la suite se oculta mientras se usa Planillas")
+    check(PL(pg,"S.empresas[0].ruc")==RUC, "Planillas ve la empresa de la suite por RUC")
+    check(PL(pg,"empSel")==PL(pg,"S.empresas[0].id"), "la empresa seleccionada en Planillas es la activa de la suite")
+    check(len(BD["pl_ajustes"]) == 3, "parámetros generales guardados en pl_ajustes (config, afps, conceptos)")
+    check(len(BD["pl_empresa_cfg"]) == 1, "datos propios de planillas en pl_empresa_cfg")
+    t = fr.locator("#nav, nav").first.inner_text()
+    check("Mi cuenta" not in t, "sin pestaña «Mi cuenta» (la cuenta es la de PRoConta)")
+    check(pg.evaluate("getComputedStyle(plFrame.contentDocument.querySelector('header .row:last-child')).display")=="none", "sin «Cerrar sesión» ni correo propios")
+    # alta de un trabajador desde la propia pantalla de Planillas
+    PL(pg,"""(()=>{S.trabajadores.push({id:'w-demo-1',empresaId:empSel,dni:'12345678',nombres:'ANA',apellidoPaterno:'PRUEBA',apellidoMaterno:'DEMO',apellidos:'PRUEBA DEMO',sueldo:1500,pension:'ONP',salud:'ESSALUD',activo:true,fechaIngreso:'2026-01-01',conceptos:[],sueldoHist:[]});persist('trabajadores',S.trabajadores[0]);return 1})()""")
+    pg.wait_for_timeout(int(1.2*1000))
+    check(len(BD["pl_trabajadores"]) == 1 and BD["pl_trabajadores"][0]["empresa_id"] == BD["lmi_empresas"][0]["id"], "el trabajador se guarda en pl_trabajadores con el empresa_id de la empresa")
+    # volver a otra pestaña y regresar: el iframe se conserva
+    pg.evaluate("A.tab('inicio')"); check(pg.evaluate("document.getElementById('plFrame').style.display")=="none" and pg.evaluate("document.getElementById('view').style.display")=="", "al salir de Planillas se muestra la suite normal")
+    pg.evaluate("A.tab('plan')"); pg.wait_for_timeout(int(0.5*1000))
+    check(PL(pg,"S.trabajadores.length")==1, "al volver, Planillas conserva su estado (iframe persistente)")
+    # recarga completa: los datos vuelven desde pl_trabajadores
+    pg.evaluate("plFrame.contentWindow.location.reload()"); 
+    pg.wait_for_function("(()=>{try{return document.getElementById('plFrame').contentWindow.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
+    check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
+    check(not errores, "sin errores de JavaScript " + str(errores)[:200])
+print("\nFALLOS:", len(fallos)); raise SystemExit(1 if fallos else 0)

@@ -1469,6 +1469,7 @@ const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
  ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
  ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas']]],
  ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
+ ['planillas','Planillas PRo',[['plan','Planillas PRo']]],
  ['ajustes','Ajustes',[['emp','Empresas'],['hist','Plan contable y reglas'],['maest','Datos maestros'],['cfg','Configuración general'],['resp','Respaldo'],['usr','Usuarios']]]];
 const TABS=GROUPS.flatMap(g=>g[2]);
 const grupoDe=t=>GROUPS.find(g=>g[2].some(x=>x[0]===t))||GROUPS[0];
@@ -1483,11 +1484,12 @@ function render(){
   {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
   if(TAB==='resp')stgInfo();
+  if(window.Planillas)Planillas.alRender(TAB);
 }
 /* toda tabla que no esté ya en un contenedor con desplazamiento se envuelve en uno: en celular se desliza de lado */
 function envolverTablas(raiz){
@@ -1715,6 +1717,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
 <script src="js/inicio.js"></script>
+<script src="js/planillas.js"></script>
 <script src="js/respaldo-preview.js"></script>
 <script src="js/maestros-semilla.js"></script>
 <script src="js/maestros.js"></script>
