@@ -1,4 +1,4 @@
-/* ContaPro · importador del respaldo de PlanillaPRo (.json).
+/* ContaPRo · importador del respaldo de PlanillaPRo (.json).
    Vincula cada trabajador y cada planilla histórica con su empresa por RUC; no toca datos tributarios.
    Funciones puras (analizar / construir / fusionarPeriodos / huella / verificar) + una pequeña interfaz.
    Idempotente: trabajadores por id, planillas por (empresa, mes); repetir la importación no duplica nada. */
@@ -112,7 +112,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const refrescar = () => { try { if (typeof render === 'function') render(); } catch (e) { /* ok */ } };
   const num = (n) => Number(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const ETQ = { existente: ['Ya existe en ContaPro', 'ok'], nueva: ['Se creará', 'warn'], ruc_invalido: ['RUC inválido: no se importa', 'err'], ruc_repetido: ['RUC repetido: no se importa', 'err'] };
+  const ETQ = { existente: ['Ya existe en ContaPRo', 'ok'], nueva: ['Se creará', 'warn'], ruc_invalido: ['RUC inválido: no se importa', 'err'], ruc_repetido: ['RUC repetido: no se importa', 'err'] };
 
   async function cargar(file) {
     E.informe = null; E.msg = '';
@@ -139,7 +139,7 @@
       h += '<div class="small muted" style="margin:6px 0">Parámetros del respaldo: ' + (a.parametros.join(', ') || 'ninguno') + '.</div>';
       if (a.avisos.length) h += '<div class="msg m-warn">' + a.avisos.map(esc).join('<br>') + '</div>';
       const importables = a.empresas.filter((e) => e.estado === 'existente' || e.estado === 'nueva').length;
-      h += '<label class="small" style="display:block;margin:6px 0"><input type="checkbox" ' + (E.crear ? 'checked' : '') + ' onchange="PlImport.opt(\'crear\',this.checked)"> Crear en ContaPro las empresas que aún no existen</label>' +
+      h += '<label class="small" style="display:block;margin:6px 0"><input type="checkbox" ' + (E.crear ? 'checked' : '') + ' onchange="PlImport.opt(\'crear\',this.checked)"> Crear en ContaPRo las empresas que aún no existen</label>' +
         '<label class="small" style="display:block;margin:6px 0"><input type="checkbox" ' + (E.sobreParam ? 'checked' : '') + ' onchange="PlImport.opt(\'sobreParam\',this.checked)"> Reemplazar los parámetros ya guardados (RMV, tasas, AFP, conceptos) por los del respaldo. Si no lo marcas, solo se cargan los que falten.</label>' +
         '<button class="b p" ' + (E.ocupado || !importables ? 'disabled' : '') + ' onclick="PlImport.aplicar()">' + (E.ocupado ? 'Importando…' : 'Importar ahora') + '</button>';
     }

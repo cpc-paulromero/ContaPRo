@@ -1,4 +1,4 @@
-"""Prueba de humo: Planillas PRo dentro de ContaPro con un «Supabase» simulado en memoria (sin red).
+"""Prueba de humo: Planillas PRo dentro de ContaPRo con un «Supabase» simulado en memoria (sin red).
 Ejecutar:  python3 tests/planillas_smoke.py"""
 import functools, http.server, socketserver, threading, json, time, urllib.parse, uuid
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Prueba de humo: Planillas PRo dentro de ContaPro con un «Supabase» simulado en memoria (sin red).
+"""Prueba de humo: Planillas PRo dentro de ContaPRo con un «Supabase» simulado en memoria (sin red).
 Ejecutar:  python3 tests/planillas_smoke.py"""
 import functools, http.server, socketserver, threading, json, time, urllib.parse, uuid
 from pathlib import Path
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     ctx.route("https://bninshfcenjsiuyhzyja.supabase.co/functions/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
     pg.goto(f"http://127.0.0.1:{PORT}/index.html"); pg.wait_for_function("window.Planillas && typeof render==='function' && DB")
     pg.evaluate("A.mockEmpresa()"); pg.wait_for_function(f"DB.activa==='{RUC}'")
-    check("Planillas PRo" in pg.inner_text("#tabs"), "el menú de ContaPro tiene el grupo «Planillas PRo»")
+    check("Planillas PRo" in pg.inner_text("#tabs"), "el menú de ContaPRo tiene el grupo «Planillas PRo»")
     pg.evaluate("A.tab('plan')")
     pg.wait_for_function("document.getElementById('plFrame') && document.getElementById('plFrame').style.display==='block'")
     check(len(BD["lmi_empresas"]) == 1 and BD["lmi_empresas"][0]["ruc"] == RUC, "la empresa activa se registra en lmi_empresas (maestro común)")
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     check(len(BD["pl_ajustes"]) == 3, "parámetros generales guardados en pl_ajustes (config, afps, conceptos)")
     check(len(BD["pl_empresa_cfg"]) == 1, "datos propios de planillas en pl_empresa_cfg")
     t = fr.locator("#nav, nav").first.inner_text()
-    check("Mi cuenta" not in t, "sin pestaña «Mi cuenta» (la cuenta es la de ContaPro)")
+    check("Mi cuenta" not in t, "sin pestaña «Mi cuenta» (la cuenta es la de ContaPRo)")
     check(pg.evaluate("getComputedStyle(plFrame.contentDocument.querySelector('header .row:last-child')).display")=="none", "sin «Cerrar sesión» ni correo propios")
     # alta de un trabajador desde la propia pantalla de Planillas
     PL(pg,"""(()=>{S.trabajadores.push({id:'w-demo-1',empresaId:empSel,dni:'12345678',nombres:'ANA',apellidoPaterno:'PRUEBA',apellidoMaterno:'DEMO',apellidos:'PRUEBA DEMO',sueldo:1500,pension:'ONP',salud:'ESSALUD',activo:true,fechaIngreso:'2026-01-01',conceptos:[],sueldoHist:[]});persist('trabajadores',S.trabajadores[0]);return 1})()""")
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     pg.evaluate("go('planilla')") if False else PL(pg,"go('planilla')"); pg.wait_for_timeout(800)
     check(PL(pg,"document.querySelector('input[type=month]').value")=="2026-09", "el selector de período dentro de Planillas muestra el mismo mes")
     PL(pg,"PL_per('2026-08')"); pg.wait_for_timeout(1000)
-    check(pg.evaluate("A.per()")=="2026-08" and pg.input_value("#perG")=="2026-08", "cambiar el período dentro de Planillas cambia el de ContaPro")
+    check(pg.evaluate("A.per()")=="2026-08" and pg.input_value("#perG")=="2026-08", "cambiar el período dentro de Planillas cambia el de ContaPRo")
     check(PL(pg,"perSel")=="2026-08" and PL(pg,"document.querySelector('input[type=month]').value")=="2026-08", "y Planillas se mantiene en el mismo mes")
     pg.evaluate("A.setPer('2026-07')"); pg.wait_for_timeout(1000)
     check(PL(pg,"perSel")=="2026-07" and PL(pg,"document.querySelector('input[type=month]').value")=="2026-07", "cambiar el encabezado actualiza Planillas sin recargar")
@@ -122,7 +122,7 @@ with sync_playwright() as p:
     n0 = len(BD["pl_trabajadores"])
     pg.set_input_files("#plFile", str(f)); pg.wait_for_selector("#plImp table")
     txt = pg.inner_text("#plImp")
-    check("Ya existe en ContaPro" in txt and "Se creará" in txt, "vista previa: empresa existente y empresa nueva (por RUC)")
+    check("Ya existe en ContaPRo" in txt and "Se creará" in txt, "vista previa: empresa existente y empresa nueva (por RUC)")
     check(len(BD["pl_trabajadores"]) == n0, "la vista previa no guarda nada")
     pg.click("text=Importar ahora"); pg.wait_for_selector("text=Verificación posterior", timeout=15000)
     check("coinciden con el respaldo" in pg.inner_text("#plImp"), "verificación posterior contra la nube correcta")

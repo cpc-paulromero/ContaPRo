@@ -1,4 +1,4 @@
-# ContaPro (suite: Liquidación mensual de impuestos + Planillas PRo)
+# ContaPRo (suite: Liquidación mensual de impuestos + Planillas PRo)
 
 **liquidacion_mensual_impuestos** (antes «SIRE → Contasis · versión web multiempresa») es la aplicación de Paul Romero · Asesoría Empresarial para preparar el **Registro de Compras SIRE → NewContaSis**,
 ahora en versión web con **Supabase** (datos por empresa) y **sincronización directa con el API SIRE de SUNAT**.
@@ -160,10 +160,10 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **Ajustes**: Empresas · Plan contable y reglas · Datos maestros · Configuración general · Respaldo · Usuarios.
 - Las claves internas de pestaña no cambiaron (`A.tab('proc')`, `'detr'`, …); `A.tab('cruce')` abre el cruce de Compras.
 
-## ContaPro · Planillas PRo (integración)
-- Nueva pestaña **Planillas PRo** (carpeta `planillas/`): la app original de planillas (trabajadores, AFP/ONP/EsSalud con vigencias, mínimo 9 % de la RMV, boletas, PLAME .jor/.rem, AFPnet) se mantiene con su nombre y su lógica de cálculo, en un iframe del mismo origen que comparte la sesión de ContaPro (`planillas/suite.js` adapta el acceso a datos).
+## ContaPRo · Planillas PRo (integración)
+- Nueva pestaña **Planillas PRo** (carpeta `planillas/`): la app original de planillas (trabajadores, AFP/ONP/EsSalud con vigencias, mínimo 9 % de la RMV, boletas, PLAME .jor/.rem, AFPnet) se mantiene con su nombre y su lógica de cálculo, en un iframe del mismo origen que comparte la sesión de ContaPRo (`planillas/suite.js` adapta el acceso a datos).
 - Datos en tablas `pl_*` de Supabase (migración `20261208120000_proconta_planillas.sql`), vinculadas **solo por `empresa_id`** a `lmi_empresas` (maestro común por RUC). Sin acceso de terceros por ahora; solo el propietario.
-- La empresa activa de ContaPro es la empresa de Planillas; si no está en la nube se registra al abrir la pestaña.
+- La empresa activa de ContaPRo es la empresa de Planillas; si no está en la nube se registra al abrir la pestaña.
 - Prueba: `python3 tests/planillas_smoke.py` (Supabase simulado).
 - **Importar respaldo de PlanillaPRo:** Ajustes → Respaldo → «Importar respaldo de PlanillaPRo» (`js/planillas-import.js`). Vista previa por RUC (existente / nueva / inválido), no guarda nada hasta confirmar, crea las empresas que falten, no migra cuentas de prueba/suscriptor, conserva parámetros ya guardados salvo que lo marques, es idempotente y verifica cantidades e importes antes y después de guardar. Pruebas: `tests/planillas_import.test.mjs` (datos sintéticos; con `RESPALDO_PLANILLAS=ruta.json` también prueba tu archivo real, que no se sube al repositorio).
 - **Período único:** el del encabezado (`PER`, `A.per()`, `A.setPer()`) es la única fuente de verdad. Fuentes, Compras, Ventas, Cruce, API SIRE (Ejercicio/Mes) y Planillas PRo (Planilla mensual, Dctos., Honorarios) lo leen y, si lo cambias en cualquiera de esos selectores, se cambia en todos.
