@@ -81,9 +81,18 @@
   function rucActivo() { try { var p = window.parent; return p.DB && p.DB.activa || null; } catch (e) { return null; } }
   window.PL_sync = function () {          /* la suite lo llama al abrir la pestaña o cambiar de empresa */
     if (typeof S === 'undefined' || !S || !S.empresas) return;
-    var r = rucActivo(), e = S.empresas.find(function (x) { return x.ruc === r; });
-    if (e && e.id !== empSel) { empSel = e.id; try { render(); } catch (x) { /* aún no listo */ } }
+    var r = rucActivo(), e = S.empresas.find(function (x) { return x.ruc === r; }), cambio = false;
+    if (e && e.id !== empSel) { empSel = e.id; cambio = true; }
+    if (aplicarPer()) cambio = true;
+    if (cambio) { try { render(); } catch (x) { /* aún no listo */ } }
   };
+  /* Período: el de PRoConta (encabezado) es el único; Planillas lo sigue y, si se cambia aquí, se cambia en la suite */
+  function perGlobal() { try { return window.parent.eval('A.per()') || null; } catch (e) { return null; } }
+  window.PL_per = function (v) { if (!/^\d{4}-\d{2}$/.test(v || '')) return; try { window.parent.eval('A.setPer(' + JSON.stringify(v) + ')'); } catch (e) { perSel = v; render(); } };
+  function aplicarPer() {
+    var g = perGlobal(); if (!g || g === perSel) return false;
+    perSel = g; return true;
+  }
   window.PL_estado = function () { return { ruc: rucActivo(), empresa: typeof empSel !== 'undefined' ? empSel : null, enNube: !!(typeof S !== 'undefined' && S && S.empresas && S.empresas.some(function (x) { return x.ruc === rucActivo(); })) }; };
 
   /* Empresas: el alta/baja y los accesos son de la suite; aquí solo se edita régimen y datos de planillas */
@@ -123,14 +132,16 @@
   var i = TABS.findIndex(function (t) { return t[0] === 'cuenta'; }); if (i >= 0) TABS.splice(i, 1);
   setEmp = function (id) { empSel = id; render(); };
   /* el respaldo de la app original trae ids de empresa antiguos: se importa con el importador de PRoConta (vincula por RUC) */
-  restaurar = function () { try { window.parent.A.tab('resp'); setTimeout(function () { var c = window.parent.document.getElementById('plImp'); if (c) c.scrollIntoView(); }, 200); } catch (e) { toast('Usa PRoConta → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); } };
+  restaurar = function () { try { window.parent.eval("A.tab('resp')"); setTimeout(function () { var c = window.parent.document.getElementById('plImp'); if (c) c.scrollIntoView(); }, 200); } catch (e) { toast('Usa PRoConta → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); } };
 
   (async function () {
     try {
       sb2(sb);
       await enter(Cloud.user || { id: '', email: '' });
       var r = rucActivo(), e = S.empresas.find(function (x) { return x.ruc === r; });
-      if (e) { empSel = e.id; render(); }
+      aplicarPer();
+      if (e) { empSel = e.id; }
+      render();
       if (tab === 'empresas' && S.empresas.length) { /* respeta la pestaña */ }
     } catch (e) { document.getElementById('boot').innerHTML = '<div class="note" style="margin:30px">No se pudo iniciar Planillas PRo: ' + (e.message || e) + '</div>'; }
   })();

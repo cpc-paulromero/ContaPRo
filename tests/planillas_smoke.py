@@ -83,6 +83,22 @@ with sync_playwright() as p:
     pg.wait_for_function("(()=>{try{const w=document.getElementById('plFrame').contentWindow;return !w.__viejo&&w.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
     check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
 
+
+    # ---- período único: encabezado ⇄ Planillas ⇄ SIRE ----
+    pg.evaluate("A.setPer('2026-09')"); pg.evaluate("A.tab('plan')"); pg.wait_for_timeout(800)
+    check(PL(pg,"perSel")=="2026-09", "Planillas toma el período del encabezado (2026-09)")
+    check(pg.input_value("#perG")=="2026-09", "el selector del encabezado muestra 2026-09")
+    pg.evaluate("go('planilla')") if False else PL(pg,"go('planilla')"); pg.wait_for_timeout(800)
+    check(PL(pg,"document.querySelector('input[type=month]').value")=="2026-09", "el selector de período dentro de Planillas muestra el mismo mes")
+    PL(pg,"PL_per('2026-08')"); pg.wait_for_timeout(1000)
+    check(pg.evaluate("A.per()")=="2026-08" and pg.input_value("#perG")=="2026-08", "cambiar el período dentro de Planillas cambia el de PRoConta")
+    check(PL(pg,"perSel")=="2026-08" and PL(pg,"document.querySelector('input[type=month]').value")=="2026-08", "y Planillas se mantiene en el mismo mes")
+    pg.evaluate("A.setPer('2026-07')"); pg.wait_for_timeout(1000)
+    check(PL(pg,"perSel")=="2026-07" and PL(pg,"document.querySelector('input[type=month]').value")=="2026-07", "cambiar el encabezado actualiza Planillas sin recargar")
+    pg.evaluate("A.tab('sire')"); pg.wait_for_selector("#sy_anio")
+    check(pg.input_value("#sy_anio")=="2026" and pg.input_value("#sy_mes")=="7", "el selector de Ejercicio/Mes del SIRE muestra el período del encabezado")
+    pg.select_option("#sy_mes", "5"); pg.wait_for_timeout(300)
+    check(pg.evaluate("A.per()")=="2026-05" and pg.input_value("#perG")=="2026-05", "cambiar el mes en el SIRE cambia el período global")
     # ---- importador del respaldo de PlanillaPRo (archivo SINTÉTICO) ----
     import tempfile
     resp = {"config": {"uit": 5500, "rmvHist": [{"desde": "2025-01-01", "monto": 1130}], "regimenes": []}, "afps": [], "conceptos": [],

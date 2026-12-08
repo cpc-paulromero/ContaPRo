@@ -27,7 +27,12 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     const d = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);   // mes anterior
     return [d.getFullYear(), d.getMonth() + 1];
   }
-  if (!st.anio) [st.anio, st.mes] = periodoPorDefecto();
+  /* El período NO se guarda aquí: es el global de PRoConta (encabezado). st.anio/st.mes solo son su reflejo. */
+  function sincPer() {
+    try { if (typeof perAM === 'function') { const [a, m] = perAM(); st.anio = a; st.mes = m; return; } } catch (e) { /* sin global */ }
+    if (!st.anio) [st.anio, st.mes] = periodoPorDefecto();
+  }
+  sincPer();
 
   const cloudEmpDe = (ruc) => st.empresas.find((x) => x.ruc === ruc) || null;
   SY.cloudEmp = cloudEmpDe;   // lo usa la pestaña Conciliación SIRE (mismo empresa_id)
@@ -35,7 +40,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   const rolActual = () => { const c = cloudEmp(); return c ? (st.roles[c.id] || null) : null; };
   const puedeEditar = () => ['admin', 'editor'].includes(rolActual());
   const esAdmin = () => rolActual() === 'admin';
-  const periodoStr = () => `${st.anio}${String(st.mes).padStart(2, '0')}`;
+  const periodoStr = () => { sincPer(); return `${st.anio}${String(st.mes).padStart(2, '0')}`; };
 
   /* ---------------- estado en la cabecera ---------------- */
   function pintarEstado(extra) {
@@ -75,7 +80,8 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
 
   /* ---------------- vistas ---------------- */
   function selPeriodo() {
-    const anios = []; for (let a = hoy.getFullYear(); a >= hoy.getFullYear() - 6; a--) anios.push(a);
+    sincPer();
+    const anios = []; for (let a = Math.max(hoy.getFullYear(), st.anio); a >= Math.min(hoy.getFullYear() - 6, st.anio); a--) anios.push(a);
     return `<div class="row"><div><label>Ejercicio</label><select id="sy_anio" onchange="SireSync.setPeriodo()">${anios.map((a) => `<option ${a === st.anio ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
       <div><label>Mes</label><select id="sy_mes" onchange="SireSync.setPeriodo()">${MESES.map((n, i) => `<option value="${i + 1}" ${i + 1 === st.mes ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <span class="muted small" style="align-self:center">Periodo tributario: <b>${periodoStr()}</b></span></div>`;
@@ -194,7 +200,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   SY.salir = () => {
     if (!confirm('¿Cerrar sesión? Tus datos siguen guardados en la nube y en este navegador; al volver a entrar se sincronizan.')) return; Cloud.logout(); st.cargado = false; st.empresas = []; st.cred = null; st.tickets = []; pintarEstado(); render(); };
   SY.recargar = () => { st.cargado = false; refrescar(); };
-  SY.setPeriodo = () => { st.anio = +el('sy_anio').value; st.mes = +el('sy_mes').value; render(); };
+  SY.setPeriodo = () => { const a = +el('sy_anio').value, m = +el('sy_mes').value; if (typeof A !== 'undefined' && A.setPer) A.setPer(a + '-' + String(m).padStart(2, '0')); else { st.anio = a; st.mes = m; render(); } };   // un solo período: el del encabezado
   SY.setAuto = (v) => { st.auto = !!v; try { localStorage.setItem(LS_AUTO, v ? '1' : '0'); } catch (e) { /* ok */ } if (v) SY.sincronizar(true); };
 
   /* ---------------- empresa y credenciales ---------------- */

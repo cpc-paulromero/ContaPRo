@@ -1136,7 +1136,7 @@ function vPlan(){
   <div class="card"><div class="row" style="justify-content:space-between">
     <div><h2>Planilla de ${MESES[m-1]} ${y} – ${esc(emp(empSel).razon)}</h2><p class="hint" style="margin:0">RUC ${esc(emp(empSel).ruc)} · ${esc(reg(emp(empSel).regimenId).nombre)} · RMV del periodo: <b>${S_(rmvPer(perSel))}</b> · Cálculos generados: <b>${rows.length} de ${ws.length}</b></p>
     <p class="hint eplan">Registra faltas en la sub-pestaña <b>Dctos.</b> y otros conceptos en <b>Ajustar</b>; luego pulsa <b>Generar cálculo</b> (desde el último día del mes, o desde la fecha de cese). Una vez generado, el cálculo queda congelado y la boleta disponible.</p></div>
-    <div class="row"><label>Periodo<input type="month" value="${perSel}" onchange="perSel=this.value;vPlan()"></label>
+    <div class="row"><label>Periodo<input type="month" value="${perSel}" onchange="PL_per(this.value)"></label>
     <button class="btn eplan" onclick="dlgCargaPlan()">Carga masiva de planilla</button>
     <button class="btn eplan" onclick="generarTodos()">Generar todos</button>
     ${rows.length?`<button class="btn eplan" title="Aplica la base imponible neta a los cálculos ya generados de este mes" onclick="recalcularTodos()">Recalcular generados</button>`:""}
@@ -1397,7 +1397,7 @@ function vDcto(){
   $("#main").innerHTML=`${subPlan()}<div class="card"><div class="row" style="justify-content:space-between"><div>
    <h2>Dctos. – Faltas, tardanzas y otros descuentos · ${MESES[m-1]} ${y}</h2>
    <p class="hint" style="margin:0">Indica los <b>días laborados</b> (normalmente 30). Si son menos, la diferencia se toma como faltas y la app <b>sugiere</b> el descuento: día no trabajado + parte proporcional del descanso semanal (1/6 por falta). Puedes escribir otro importe; si lo dejas vacío se usa el sugerido. AFP/ONP y EsSalud se recalculan automáticamente. Los trabajadores con cálculo <b>generado</b> quedan bloqueados.</p></div>
-   <label>Periodo<input type="month" value="${perSel}" onchange="perSel=this.value;vDcto()"></label></div></div>
+   <label>Periodo<input type="month" value="${perSel}" onchange="PL_per(this.value)"></label></div></div>
   <div class="card">${!ws.length?`<div class="empty">No hay trabajadores en este periodo.</div>`:`<div class="scroll"><table><thead><tr>
    <th>Trabajador</th><th class="n">Días del mes</th><th class="n">Días vac.</th><th class="n">Días laborados</th><th class="n">Faltas</th><th class="n">Dcto. faltas (S/)</th>
    <th class="n">Tardanza (min)</th><th class="n">Dcto. tardanza (S/)</th><th class="n">Adelantos (S/)</th><th class="n">Ret. judicial (S/)</th><th class="n">Total dcto.</th><th class="n">Neto</th></tr></thead><tbody>
@@ -1623,7 +1623,7 @@ function vHon(){
   $("#main").innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><div>
    <h2>Honorarios 4ta – Recibos por honorarios · ${MESES[m-1]} ${y}</h2>
    <p class="hint" style="margin:0">Importa el reporte <b>.txt</b> de SUNAT (SOL › Recibos por honorarios recibidos) o los <b>.xml</b> / <b>.pdf</b> de cada recibo. Se agrupan por prestador (RUC del emisor) y no se duplican si los vuelves a subir. El mes de declaración es el de la <b>fecha de pago</b>; por defecto es la de emisión y puedes cambiarla.</p></div>
-   <div class="row"><label>Periodo<input type="month" id="hper" value="${perSel}" onchange="perSel=this.value;vHon()"></label>
+   <div class="row"><label>Periodo<input type="month" id="hper" value="${perSel}" onchange="PL_per(this.value)"></label>
    <label class="btn pri" style="flex-direction:row">Importar recibos (.txt, .xml, .pdf)<input type="file" id="hfile" accept=".txt,.xml,.pdf" multiple hidden onchange="importarRxH([...this.files]);this.value=''"></label>
    <button class="btn" onclick="dlgPs4()">Archivos PLAME 4ta</button></div></div></div>
   ${enPrueba(emp(empSel))?`<div class="note info" style="margin:0 0 16px">${isAdmin()?`Esta empresa es una <b>cuenta de prueba</b>: su representante puede registrar hasta ${LIMITE_PRUEBA} prestadores y ${LIMITE_PRUEBA} recibos por prestador.`
