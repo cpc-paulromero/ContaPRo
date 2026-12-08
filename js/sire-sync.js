@@ -8,9 +8,15 @@
   const LS_AUTO = 'sire_contasis_auto';
   const st = {
     empresas: [], roles: {}, cargado: false, cargando: false, err: '',
-    cred: null, tickets: [], busy: { compras: false, ventas: false }, log: { compras: [], ventas: [] },
+    cred: null, tickets: [],
     anio: null, mes: null, auto: false, lastCfg: {}, aplicando: false, stat: '',
   };
+  /* Bitácora y «ocupado» son POR EMPRESA (RUC): al cambiar de empresa no se arrastra el proceso de la anterior. */
+  const rucAct = () => { try { return (typeof DB !== 'undefined' && DB.activa) || ''; } catch (e) { return ''; } };
+  const PE = {};
+  const pe = (ruc) => PE[ruc] || (PE[ruc] = { log: { compras: [], ventas: [] }, busy: { compras: false, ventas: false } });
+  Object.defineProperty(st, 'log', { get: () => pe(rucAct()).log });
+  Object.defineProperty(st, 'busy', { get: () => pe(rucAct()).busy });
   st.auto = true;   // por defecto la nube es la fuente común entre dispositivos; solo se apaga si se desmarca a propósito
 try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin almacenamiento */ }
 
@@ -99,10 +105,11 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   function htmlLog(libro) {
     return st.log[libro].map((l) => `<div class="${l.k === 'err' ? 'msg m-err' : l.k === 'ok' ? 'msg m-ok' : 'muted'}" style="${l.k ? '' : 'padding:1px 0'}">${esc(l.t)}</div>`).join('');
   }
-  function log(libro, t, k) {
-    st.log[libro].push({ t: new Date().toLocaleTimeString('es-PE') + ' · ' + t, k });
-    if (st.log[libro].length > 40) st.log[libro].shift();
-    const d = el('sy_log_' + libro); if (d) d.innerHTML = htmlLog(libro);
+  function log(libro, t, k, ruc) {
+    ruc = ruc || rucAct(); const L = pe(ruc).log[libro];
+    L.push({ t: new Date().toLocaleTimeString('es-PE') + ' · ' + t, k });
+    if (L.length > 40) L.shift();
+    if (ruc === rucAct()) { const d = el('sy_log_' + libro); if (d) d.innerHTML = htmlLog(libro); }
   }
   function pintarTickets() {
     const d = el('sy_tickets'); if (!d) return;
@@ -243,27 +250,28 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     if (!puedeEditar()) throw new Error('Tu rol no permite sincronizar esta empresa.');
     return c;
   }
-  async function paso1(libro) {
+  async function paso1(libro, ruc) {
     const c = validar(libro);
-    log(libro, `Solicitando a SUNAT la propuesta de ${LIBROS[libro]} ${periodoStr()}…`);
+    log(libro, `Solicitando a SUNAT la propuesta de ${LIBROS[libro]} ${periodoStr()}…`, '', ruc);
     const r = await fnSync({ accion: 'solicitar', empresa_id: c.id, libro, periodo: periodoStr() });
-    log(libro, r.reutilizado ? `Ya había un ticket en curso (${r.ticket.num_ticket}); se continúa con ese.` : `Ticket ${r.ticket.num_ticket} generado por SUNAT.`, 'ok');
+    log(libro, r.reutilizado ? `Ya había un ticket en curso (${r.ticket.num_ticket}); se continúa con ese.` : `Ticket ${r.ticket.num_ticket} generado por SUNAT.`, 'ok', ruc);
     await cargarTickets();
     return r.ticket;
   }
   SY.soloSolicitar = async (libro) => {
-    if (st.busy[libro]) return; st.busy[libro] = true; st.log[libro] = [];
-    try { await paso1(libro); log(libro, 'Cuando termine, usa «Consultar estado» y «Descargar y cargar» en la lista de tickets.'); }
-    catch (e) { log(libro, '✘ ' + e.message, 'err'); toast(e.message, 'err'); }
-    st.busy[libro] = false; if (TAB === 'sire') render();
+    const ruc = rucAct(), E = pe(ruc); if (E.busy[libro]) return; E.busy[libro] = true; E.log[libro] = [];
+    try { await paso1(libro, ruc); log(libro, 'Cuando termine, usa «Consultar estado» y «Descargar y cargar» en la lista de tickets.', '', ruc); }
+    catch (e) { log(libro, '✘ ' + e.message, 'err', ruc); if (ruc === rucAct()) toast(e.message, 'err'); }
+    E.busy[libro] = false; if (TAB === 'sire') render();
   };
-  async function esperar(libro, t) {
+  async function esperar(libro, t, ruc) {
     const MAX = 50;   // ~5 min
     await sleep(SY.pausa(3000));
     for (let i = 1; i <= MAX; i++) {
+      if (ruc !== rucAct()) throw new Error('Cambiaste de empresa: se detuvo la espera. El ticket sigue vigente en SUNAT; al volver a esta empresa usa «Consultar estado» y «Descargar y cargar».');
       const r = await fnSync({ accion: 'estado', ticket_id: t.id }); t = r.ticket;
       const des = t.des_estado_proceso || (ESTADOS[t.estado] || [t.estado])[0];
-      log(libro, `Consulta ${i}: ${des}${t.cod_estado_proceso ? ' (' + t.cod_estado_proceso + ')' : ''}`);
+      log(libro, `Consulta ${i}: ${des}${t.cod_estado_proceso ? ' (' + t.cod_estado_proceso + ')' : ''}`, '', ruc);
       if (t.estado === 'terminado' || t.estado === 'descargado') { await cargarTickets(); return t; }
       if (t.estado === 'error') { await cargarTickets(); throw new Error(t.detalle_error || 'SUNAT procesó el ticket con errores.'); }
       await sleep(SY.pausa(6000));
@@ -290,10 +298,12 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     }
     return out;
   }
-  async function paso2(libro, t) {
+  async function paso2(libro, t, ruc) {
+    if (ruc !== rucAct()) throw new Error('Cambiaste de empresa: no se cargó nada. Vuelve a esta empresa y usa «Descargar y cargar» en el ticket.');
     const r = await fnSync({ accion: 'descargar', ticket_id: t.id });
+    if (ruc !== rucAct()) throw new Error('Cambiaste de empresa durante la descarga: no se cargó nada. Vuelve a esta empresa y usa «Descargar y cargar» en el ticket.');
     const e = emp(); const anio = +t.periodo.slice(0, 4), mes = +t.periodo.slice(4);
-    log(libro, `Descargando ${r.archivos.length} archivo(s) de SUNAT…`);
+    log(libro, `Descargando ${r.archivos.length} archivo(s) de SUNAT…`, '', ruc);
     const files = [];
     for (const a of r.archivos) {
       const res = await fetch(a.url);
@@ -301,17 +311,18 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
       files.push(...await prepararArchivos(await res.arrayBuffer(), a.nombre, libro, anio, mes, e.ruc));
     }
     if (!files.length) throw new Error('SUNAT no entregó archivos para este ticket.');
-    log(libro, 'Procesando en la app…');
+    if (ruc !== rucAct()) throw new Error('Cambiaste de empresa durante la descarga: no se cargó nada. Vuelve a esta empresa y usa «Descargar y cargar» en el ticket.');
+    log(libro, 'Procesando en la app…', '', ruc);
     await cargarTipo(libro, files, 'sumar', anio, mes);
-    if (window.Cruce && Cruce.cargarArchivo) for (const f of files) { try { await Cruce.cargarArchivo(libro, 'sire', f, true); } catch (er) { log(libro, `Aviso: no se pudo guardar ${f.name} como fuente SIRE de Fuentes (${er.message}).`, 'warn'); } }
-    log(libro, `✔ ${LIBROS[libro]} ${t.periodo} cargado en ${e.nombre}.`, 'ok');
+    if (window.Cruce && Cruce.cargarArchivo) for (const f of files) { try { await Cruce.cargarArchivo(libro, 'sire', f, true); } catch (er) { log(libro, `Aviso: no se pudo guardar ${f.name} como fuente SIRE de Fuentes (${er.message}).`, 'warn', ruc); } }
+    log(libro, `✔ ${LIBROS[libro]} ${t.periodo} cargado en ${e.nombre}.`, 'ok', ruc);
     await cargarTickets();
   }
   SY.sync = async (libro) => {
-    if (st.busy[libro]) return; st.busy[libro] = true; st.log[libro] = [];
-    try { let t = await paso1(libro); t = await esperar(libro, t); await paso2(libro, t); }
-    catch (e) { log(libro, '✘ ' + e.message, 'err'); toast(e.message, 'err'); }
-    st.busy[libro] = false; pintarEstado(); if (TAB === 'sire') render();
+    const ruc = rucAct(), E = pe(ruc); if (E.busy[libro]) return; E.busy[libro] = true; E.log[libro] = [];
+    try { let t = await paso1(libro, ruc); t = await esperar(libro, t, ruc); await paso2(libro, t, ruc); }
+    catch (e) { log(libro, '✘ ' + e.message, 'err', ruc); if (ruc === rucAct()) toast(e.message, 'err'); }
+    E.busy[libro] = false; if (ruc === rucAct()) { pintarEstado(); if (TAB === 'sire') render(); }
   };
   SY.consultar = async (id) => {
     try { const r = await fnSync({ accion: 'estado', ticket_id: id }); await cargarTickets(); toast('Estado: ' + (r.ticket.des_estado_proceso || (ESTADOS[r.ticket.estado] || [r.ticket.estado])[0])); }
@@ -320,7 +331,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   SY.descargarTicket = async (id) => {
     const t = st.tickets.find((x) => x.id === id); if (!t) return;
     if (t.estado === 'descargado' && !(await ask('Este ticket ya se descargó. ¿Volver a cargarlo? (los duplicados se descartan solos)', 'Cargar de nuevo'))) return;
-    try { await paso2(t.libro, t); } catch (e) { log(t.libro, '✘ ' + e.message, 'err'); toast(e.message, 'err'); }
+    const ruc = rucAct(); try { await paso2(t.libro, t, ruc); } catch (e) { log(t.libro, '✘ ' + e.message, 'err', ruc); if (ruc === rucAct()) toast(e.message, 'err'); }
     if (TAB === 'sire') render();
   };
 
