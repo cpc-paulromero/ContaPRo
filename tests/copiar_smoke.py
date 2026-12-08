@@ -48,6 +48,8 @@ with sync_playwright() as p:
     pg.click("#cardCopiar_compras button.p"); pg.click("#dlgOk, .modal button.p, button:text-is('Copiar')")
     pg.wait_for_selector("text=Período abierto en “Registro de Compras”")
     check(pg.evaluate("P&&P.comps.length")==3, "copia: 3 comprobantes en el Registro de Compras y período abierto")
+    tb = pg.inner_text("#view")
+    check("IGV/Base" in tb and tb.count("18.00 %") >= 3, "el Registro de Compras muestra la columna «IGV/Base» con la tasa calculada (IGV ÷ Base = 18.00 %)")
     check(pg.evaluate("Object.keys(emp().bases['2026']['10']).includes('compras')&&emp().bases['2026']['10'].log[0].fuente.startsWith('Copia del SIRE')"), "queda registrado en el log como copia del SIRE")
     # 3) sin registro ContaSis → exporta TODO
     pg.evaluate("(()=>{const e=emp();e.glosas['6314095']='GLOSA';P.comps.forEach(c=>{c.cuenta='6314095';c.forzado=true;c.monedaOk=true});render();})()")

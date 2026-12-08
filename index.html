@@ -1541,6 +1541,10 @@ function datalist(e){
   const o=(e.plan||[]).filter(x=>/^[236]/.test(x[0])).map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');
   return `<datalist id="dlCuentas">${o}</datalist>`;
 }
+/** Tasa implícita del IGV = IGV ÷ Base × 100 (dos decimales). Se marca si no es ≈ 18 % ni ≈ 10.5 % (tasa vigente del régimen MYPE). */
+function tasaDiv(igv,bi){igv=+igv||0;bi=+bi||0;if(!bi)return '<td class="n muted">—</td>';
+  const t=igv/bi*100,ok=Math.abs(t-18)<0.05||Math.abs(t-10.5)<0.05;
+  return `<td class="n" title="IGV ÷ Base × 100"${ok?'':' style="color:var(--err);font-weight:600"'}>${t.toFixed(2)} %</td>`;}
 function vProc(){
   const e=emp();if(!e)return sinEmpresa();
   if(!P){const hoy=new Date(),pv=[hoy.getMonth()?hoy.getFullYear():hoy.getFullYear()-1,hoy.getMonth()||12];   // al volver a entrar, abre solo el período guardado (mes anterior si tiene compras; si no, el más reciente)
@@ -1564,7 +1568,7 @@ function vProc(){
   h+=`<div class="grid"><div class="kpi">Comprobantes cargados<b>${P.comps.length}</b></div><div class="kpi">Incluidos<b>${inc.length}</b></div><div class="kpi">Excluidos<b>${exc.length}</b></div>
    <div class="kpi">Total incluido<b>S/ ${fmt(sumInc)}</b></div><div class="kpi">Total cargado<b>S/ ${fmt(P.totalTxt)}</b></div><div class="kpi">Pendientes<b style="color:${totalPend(p)?'var(--err)':'var(--ok)'}">${totalPend(p)}</b></div></div>`;
   h+=`<div class="row" style="margin-bottom:6px"><button class="b d" id="btnDelSel" ${A.sel.size?'':'disabled'} onclick="A.delSel()">Eliminar seleccionados (${A.sel.size})</button><span class="muted small">Marca las casillas de la tabla o usa 🗑 en cada fila. Eliminar es manual y definitivo salvo que restaures desde “Eliminados del período”.</span></div>
-  <div class="scroll"><table><tr><th><input type="checkbox" title="Seleccionar todos" onchange="A.selAll(this.checked)"></th><th>Incl.</th><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Otros/NG</th><th class="n">Total</th><th>Tasa</th><th>Cuenta</th><th>Glosa</th><th>Estado</th><th></th></tr>`;
+  <div class="scroll"><table><tr><th><input type="checkbox" title="Seleccionar todos" onchange="A.selAll(this.checked)"></th><th>Incl.</th><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Otros/NG</th><th class="n">Total</th><th>Tasa</th><th class="n" title="IGV ÷ Base × 100">IGV/Base</th><th>Cuenta</th><th>Glosa</th><th>Estado</th><th></th></tr>`;
   for(const c of P.comps){
     const val=validar(c);const gl=c.cuenta?emp().glosas[c.cuenta]:'';
     const st=[];
@@ -1577,7 +1581,7 @@ function vProc(){
     if(c.ssco)st.push(c.sscoReinc?'<span class="badge b-warn">SSCO reincorporado</span>':'<span class="badge b-err">SSCO</span>');
     if(c.sscoPre)st.push('<span class="badge b-gray" title="'+esc(c.sscoPre)+'">SSCO anterior a 03/2022</span>');
     h+=`<tr style="${c.ssco&&!c.sscoReinc?'background:#fdecea':c.incluir===false?'opacity:.55':''}"><td><input type="checkbox" class="ck" ${A.sel.has(c.id)?'checked':''} onchange="A.selTog(${c.id},this.checked)"></td><td>${c.incluir===true?'✔':c.incluir===false?'✖':'?'}</td><td>${dmy(c.fecha)}</td><td>${c.tipo} ${esc(c.serie)}-${esc(c.nro)}</td><td>${esc(c.rs)}<div class="small muted">${esc(c.ruc)}${c.xml?' · '+xmlBadges(c):''}${c.fuenteXml?' · <span class="badge b-gray">solo XML</span>':''}</div>${c.xml&&c.xml.items.length?`<div class="small muted">${esc(xmlItems(c.xml))}</div>`:''}</td>
-     <td class="n">${fmt(c.v.bi)}</td><td class="n">${fmt(c.v.igv)}</td><td class="n">${fmt(c.v.ng+c.v.otros+c.v.isc+c.v.icb)}</td><td class="n">${fmt(c.v.total)}</td><td>${val.tasa!=null?val.tasa+' %':'—'}</td><td>${esc(c.cuenta||'—')}</td><td class="small">${esc(gl||'—')}</td><td>${st.join(' ')}</td><td style="white-space:nowrap"><button class="b d" title="Eliminar este comprobante" style="padding:2px 8px" onclick="A.delComp(${c.id})">🗑</button></td></tr>`;
+     <td class="n">${fmt(c.v.bi)}</td><td class="n">${fmt(c.v.igv)}</td><td class="n">${fmt(c.v.ng+c.v.otros+c.v.isc+c.v.icb)}</td><td class="n">${fmt(c.v.total)}</td><td>${val.tasa!=null?val.tasa+' %':'—'}</td>${tasaDiv(c.v.igv,c.v.bi)}<td>${esc(c.cuenta||'—')}</td><td class="small">${esc(gl||'—')}</td><td>${st.join(' ')}</td><td style="white-space:nowrap"><button class="b d" title="Eliminar este comprobante" style="padding:2px 8px" onclick="A.delComp(${c.id})">🗑</button></td></tr>`;
   }
   h+=`</table></div></div>`;
   h+=vProveedores();
@@ -1681,8 +1685,8 @@ function vHis(){
       return `<div class="mes"><b style="min-width:110px">${MESES[m-1]}</b><span>${r.n} comprobantes</span><span>S/ ${fmt(r.total)}</span><span class="muted small">${r.excluidos.length} excluidos · ${(r.ajustes||[]).length} con ajustes · ${new Date(r.fecha).toLocaleString('es-PE')} · ${esc(r.archivo)}</span>
        <span style="margin-left:auto"><button class="b" onclick="A.verMes(${a},${m})">Ver</button> <button class="b" onclick="A.descMes(${a},${m},true)">Excel (con cabecera)</button> <button class="b" onclick="A.descMes(${a},${m},false)">Excel (para subir)</button> <button class="b d" onclick="A.delMes(${a},${m})">Eliminar</button></span></div>`;}).join('')+`</details>`;}).join('')+`</div></div>`;
   if(A.ver&&e.periodos[A.ver[0]]&&e.periodos[A.ver[0]][A.ver[1]]){const r=e.periodos[A.ver[0]][A.ver[1]];
-    h+=`<div class="card"><h2>${mesLabel(A.ver[0],A.ver[1])}</h2><div class="scroll"><table><tr><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th><th>Tasa</th><th>Cuenta</th><th>Glosa</th></tr>`+
-     r.filas.map(f=>{const c=campos(f);return `<tr><td>${c.fecha.d.split('-').reverse().join('/')}</td><td>${c.tipo} ${esc(c.serie)}-${esc(c.numero)}</td><td>${esc(c.razon)}<div class="small muted">${esc(c.ruc)}</div></td><td class="n">${c.bi.toFixed(2)}</td><td class="n">${c.igv.toFixed(2)}</td><td class="n">${c.total.toFixed(2)}</td><td>${c.tasa!=null?c.tasa+' %':'—'}</td><td>${esc(c.ctaBase)}</td><td>${esc(c.glosa)}</td></tr>`;}).join('')+`</table></div>`+
+    h+=`<div class="card"><h2>${mesLabel(A.ver[0],A.ver[1])}</h2><div class="scroll"><table><tr><th>Fecha</th><th>Comprobante</th><th>Proveedor</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th><th>Tasa</th><th class="n" title="IGV ÷ Base × 100">IGV/Base</th><th>Cuenta</th><th>Glosa</th></tr>`+
+     r.filas.map(f=>{const c=campos(f);return `<tr><td>${c.fecha.d.split('-').reverse().join('/')}</td><td>${c.tipo} ${esc(c.serie)}-${esc(c.numero)}</td><td>${esc(c.razon)}<div class="small muted">${esc(c.ruc)}</div></td><td class="n">${c.bi.toFixed(2)}</td><td class="n">${c.igv.toFixed(2)}</td><td class="n">${c.total.toFixed(2)}</td><td>${c.tasa!=null?c.tasa+' %':'—'}</td>${tasaDiv(c.igv,c.bi)}<td>${esc(c.ctaBase)}</td><td>${esc(c.glosa)}</td></tr>`;}).join('')+`</table></div>`+
      (r.excluidos.length?`<h3>Excluidos</h3><ul class="small">`+r.excluidos.map(x=>`<li>${esc(x.key.replace(/\|/g,' '))} — ${esc(x.motivo)}</li>`).join('')+`</ul>`:'')+`</div>`;}
   return h;
 }
