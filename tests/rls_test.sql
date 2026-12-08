@@ -237,6 +237,48 @@ do $$ begin
 end $$;
 update public.lmi_ajustes set valor = 'false'::jsonb where clave = 'usuarios_habilitado';
 
+
+-- ===== Planillas PRo (pl_*): aislamiento por empresa y por módulo =====
+-- A es propietario (a@x.pe es el primero) y dueño de su empresa; B es otro usuario.
+select t.espera_ok('planillas: A crea una empresa para planillas', 'authenticated', :A, $q$insert into public.lmi_empresas(ruc,razon_social) values ('20999888777','EMPRESA PLANILLAS SAC')$q$);
+create temp table emp_pl as select id from public.lmi_empresas where ruc='20999888777' limit 1;
+grant select on emp_pl to authenticated;
+do $$ begin insert into t.res(ok,prueba) values ((select count(*) from emp_pl)=1,'planillas: la empresa de prueba existe'); end $$;
+select t.espera_ok('planillas: A (propietario) guarda config de la empresa', 'authenticated', :A,
+  $q$insert into public.pl_empresa_cfg(empresa_id,regimen_id) select id,'MICRO' from emp_pl$q$);
+select t.espera_ok('planillas: A guarda un trabajador', 'authenticated', :A,
+  $q$insert into public.pl_trabajadores(id,empresa_id,data) select 'w1',id,'{"dni":"1"}' from emp_pl$q$);
+select t.espera_ok('planillas: A guarda un mes', 'authenticated', :A,
+  $q$insert into public.pl_periodos(empresa_id,periodo,data) select id,'2026-10','{}' from emp_pl$q$);
+select t.espera_ok('planillas: A lee su trabajador', 'authenticated', :A, $q$select 1 from public.pl_trabajadores$q$, 1);
+select t.espera_ok('planillas: B no ve trabajadores de A', 'authenticated', :B, $q$select 1 from public.pl_trabajadores$q$, 0);
+select t.espera_ok('planillas: B no ve meses de A', 'authenticated', :B, $q$select 1 from public.pl_periodos$q$, 0);
+select t.espera_error('planillas: B no puede escribir trabajadores en la empresa de A', 'authenticated', :B,
+  $q$insert into public.pl_trabajadores(id,empresa_id,data) select 'w2',id,'{}' from emp_pl$q$, 'row-level security');
+select t.espera_error('planillas: mes con formato inválido rechazado', 'authenticated', :A,
+  $q$insert into public.pl_periodos(empresa_id,periodo,data) select id,'2026-1','{}' from emp_pl$q$, 'check');
+-- B se vuelve miembro de la empresa pero SIN acceso al módulo: sigue sin ver nada.
+insert into public.lmi_miembros(empresa_id,user_id,rol) select id,:B::uuid,'editor' from emp_pl;
+select t.espera_ok('planillas: miembro sin acceso al módulo no ve trabajadores', 'authenticated', :B, $q$select 1 from public.pl_trabajadores$q$, 0);
+-- con acceso lector ve pero no escribe; con acceso usuario escribe
+insert into public.lmi_accesos(empresa_id,user_id,modulo,nivel) select id,:B::uuid,'planillas','lector' from emp_pl;
+select t.espera_ok('planillas: lector ve los trabajadores', 'authenticated', :B, $q$select 1 from public.pl_trabajadores$q$, 1);
+select t.espera_error('planillas: lector no puede escribir', 'authenticated', :B,
+  $q$insert into public.pl_trabajadores(id,empresa_id,data) select 'w3',id,'{}' from emp_pl$q$, 'row-level security');
+update public.lmi_accesos set nivel='usuario' where user_id=:B::uuid and modulo='planillas';
+select t.espera_ok('planillas: usuario con acceso escribe trabajadores', 'authenticated', :B,
+  $q$insert into public.pl_trabajadores(id,empresa_id,data) select 'w4',id,'{}' from emp_pl$q$);
+-- el acceso a Planillas no abre lo tributario (lmi_datos) ni al revés
+select t.espera_ok('planillas: el acceso a Planillas no da acceso al módulo de impuestos', 'authenticated', :B,
+  $q$select 1 from public.lmi_accesos where modulo='impuestos'$q$, 0);
+-- parámetros globales: leen todos, escribe solo el propietario
+select t.espera_ok('planillas: A (propietario) guarda parámetros globales', 'authenticated', :A,
+  $q$insert into public.pl_ajustes(clave,data) values ('config','{"uit":5500}')$q$);
+select t.espera_ok('planillas: B lee parámetros globales', 'authenticated', :B, $q$select 1 from public.pl_ajustes$q$, 1);
+select t.espera_error('planillas: B no puede cambiar parámetros globales', 'authenticated', :B,
+  $q$insert into public.pl_ajustes(clave,data) values ('otra','{"uit":1}')$q$, 'row-level security|permission');
+select t.espera_error('planillas: anon no tiene acceso', 'anon', null, $q$select 1 from public.pl_trabajadores$q$, 'permission denied');
+
 \echo
 select case when ok then '✔' else '✘' end || ' ' || prueba as resultado from res order by n;
 \echo
