@@ -123,7 +123,7 @@
   var i = TABS.findIndex(function (t) { return t[0] === 'cuenta'; }); if (i >= 0) TABS.splice(i, 1);
   setEmp = function (id) { empSel = id; render(); };
   /* el respaldo de la app original trae ids de empresa antiguos: se importa con el importador de PRoConta (vincula por RUC) */
-  restaurar = function () { toast('Para importar un respaldo de PlanillaPRo usa PRoConta → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); };
+  restaurar = function () { try { window.parent.A.tab('resp'); setTimeout(function () { var c = window.parent.document.getElementById('plImp'); if (c) c.scrollIntoView(); }, 200); } catch (e) { toast('Usa PRoConta → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); } };
 
   (async function () {
     try {
