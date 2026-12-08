@@ -1062,6 +1062,47 @@ function vSunat(mod){
    `<tfoot><tr>${cols.map(([,,,ty],j)=>j===0?`<td colspan="1">Total (${filas.length})</td>`:`<td class="${ty==='n'?'n':''}">${ty==='n'?n2(tot[j]):''}</td>`).join('')}</tr></tfoot></table></div>${filas.length>500?`<p class="muted small">Se muestran los primeros 500 de ${filas.length}; los totales cubren todos.</p>`:''}</div>`;
   return h;
 }
+
+/* ===== Formato Excel de Ventas (importación en ContaSis): mismo criterio que Compras ===== */
+function ventasAExportar(){
+  const pg=PER.replace('-','');
+  if(!window.Cruce||!Cruce.almacen||!window.FormatoVentas)return {carga:'espera'};
+  if(!Cruce.almacen.asegurar())return {carga:'espera'};
+  const sire=Cruce.almacen.cargas('ventas','sire').find(x=>x.periodo===pg);
+  if(!sire||!sire.rows.length)return {carga:'sinSire',pg};
+  const K=Concil,erpSet=FormatoVentas.llaves(Cruce.almacen.cargas('ventas','erp'),K.keyOf);
+  const ex=FormatoVentas.faltantes(sire.rows,erpSet,K.keyOf);
+  return Object.assign(ex,{carga:'ok',pg,sire,lista:FormatoVentas.ordenar(ex.lista)});
+}
+function vFmtV(){
+  const e=emp();if(!e)return sinEmpresa();
+  const x=ventasAExportar(),mm=mesLabel(+PER.slice(0,4),+PER.slice(5));
+  if(x.carga==='espera')return '<div class="card muted">Cargando módulo…</div>';
+  let h=`<div class="card"><h2>Formato Excel de Ventas para ContaSis · ${mm}</h2>
+   <p class="muted small">Genera el Excel del Registro de Ventas con el formato exacto de importación de NewContaSis 26.00 (44 columnas, A–AR). Regla: si ya cargaste el Registro de Ventas de ContaSis, se exportan <b>solo los comprobantes del SIRE (RVIE) que faltan</b> en él; si no hay registro de ContaSis, se exportan <b>todos</b> los del período. No modifica ningún dato.</p></div>`;
+  if(x.carga==='sinSire')return h+`<div class="card"><div class="msg m-warn">No hay RVIE (SIRE ventas) cargado para ${mm}. Cárgalo en <b>Fuentes</b> (por API o archivo).</div></div>`;
+  const n2=v=>fmt(Math.round((+v||0)*100)),l=x.lista;
+  const tot=k=>l.reduce((a,r)=>a+Math.round((+r[k]||0)*100),0);
+  h+=`<div class="card"><div class="grid"><div class="kpi">Comprobantes en el SIRE<b>${x.sire.rows.length}</b></div><div class="kpi">Ya en ContaSis<b>${x.yaEnErp.length}</b></div><div class="kpi">A exportar<b>${l.length}</b></div></div>
+   <div class="msg m-info" style="margin-top:8px">${x.modo==='faltantes'?'Hay registro de ContaSis cargado: se exportan solo los que faltan.':'No hay registro de ContaSis cargado: se exportan todos los comprobantes del período.'}</div>
+   <div class="row"><button class="b p" ${l.length?'':'disabled'} onclick="A.generarVentas(true)">Descargar para revisar (con cabecera, filas 1–13)</button>
+   <button class="b" ${l.length?'':'disabled'} onclick="A.generarVentas(false)">Descargar listo para subir (sin cabecera)</button></div></div>`;
+  if(!l.length)return h+`<div class="card"><div class="msg m-ok">Todos los comprobantes del SIRE ya están en el registro de ContaSis: no hay nada que exportar.</div></div>`;
+  h+=`<div class="card"><h2>Comprobantes a exportar</h2><div class="scroll" style="max-height:480px"><table><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Exo./Inaf.</th><th class="n">Total</th><th>Mon.</th></tr>`+
+   l.slice(0,300).map(r=>`<tr><td>${esc((r.fecha||'').split('-').reverse().join('/'))}</td><td>${esc(r.tipo)} ${esc(r.serieRaw||r.serie)}-${esc(r.numRaw||r.num)}</td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.noGrav)}</td><td class="n">${n2(r.total)}</td><td>${esc(r.moneda)}</td></tr>`).join('')+
+   `<tfoot><tr><td colspan="3">Total · ${l.length} comprobantes</td><td class="n">${fmt(tot('base'))}</td><td class="n">${fmt(tot('igv'))}</td><td class="n">${fmt(tot('noGrav'))}</td><td class="n">${fmt(tot('total'))}</td><td></td></tr></tfoot></table></div>${l.length>300?`<p class="muted small">Se muestran los primeros 300 de ${l.length}; el Excel los incluye todos.</p>`:''}</div>`;
+  return h;
+}
+A.generarVentas=async(conCab)=>{
+  const e=emp(),x=ventasAExportar();
+  if(x.carga!=='ok'||!x.lista.length)return toast('No hay comprobantes de venta para exportar en este período.','err');
+  try{
+    const rc=x.lista.map(r=>FormatoVentas.fila(r,{condicion:e.cfg.condicion}));
+    const blob=await armarXlsx(FormatoVentas.TPL_B64,FormatoVentas.FILA_INICIO,conCab,rc);
+    download(blob,`VENTAS_${e.ruc}_${x.pg}_${conCab?'revisar':'importar'}.xlsx`);
+    toast(`Excel de Ventas generado: ${x.lista.length} comprobante(s)${x.modo==='faltantes'?' (solo los que faltan en ContaSis)':''}.`);
+  }catch(err){console.error(err);toast('No se pudo generar el Excel: '+err.message,'err');}
+};
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
   let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
@@ -1453,11 +1494,13 @@ async function rutaHoja(zip){
 }
 const joinPath=(dir,t)=>{if(t.startsWith('/'))return t.slice(1);const out=[];for(const p of (dir+t).split('/')){if(p==='..')out.pop();else if(p&&p!=='.')out.push(p);}return out.join('/');};
 async function construirXlsx(filas,conCab,e){
-  const fm=e.fmt;
-  const zip=await JSZip.loadAsync(b64ToU8(fm.plantilla||TPL_B64));
+  return armarXlsx(e.fmt.plantilla||TPL_B64,e.fmt.filaInicio||14,conCab,filas.map(f=>colsDe(f,e)));
+}
+async function armarXlsx(tplB64,fila0,conCab,rowsCols){
+  const zip=await JSZip.loadAsync(b64ToU8(tplB64));
   const sp=await rutaHoja(zip);let xml=await zip.file(sp).async('string');
   const cs={};for(const m of xml.matchAll(/<col min="(\d+)" max="(\d+)"[^>]*?style="(\d+)"/g))for(let i=+m[1];i<=+m[2];i++)cs[i]=m[3];
-  const fila0=fm.filaInicio||14;let start=fila0;
+  let start=fila0;
   if(!conCab){
     start=1;
     xml=xml.replace(/<row r="(\d+)"[^>]*>[\s\S]*?<\/row>/g,(m,n)=>+n<fila0?'':m);
@@ -1476,7 +1519,7 @@ async function construirXlsx(filas,conCab,e){
       if(/<Relationship\b/.test(rx))zip.file(relp,rx);else zip.remove(relp);
     }
   }
-  const rowsCols=filas.map(f=>colsDe(f,e));
+  const filas=rowsCols;
   const rows=rowsCols.map((cc,k)=>{const r=start+k;
     const cells=Object.keys(cc).map(Number).sort((a,b)=>a-b).map(c=>cellXml(r,c,cc[c],cs[c])).join('');
     return `<row r="${r}">${cells}</row>`;}).join('');
@@ -1532,7 +1575,7 @@ async function stgInfo(){
 const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
  ['fuentes','Fuentes',[['fuentes','Cargar fuentes'],['sire','API SIRE (SUNAT)']]],
  ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['sunatC','3 · Vista SUNAT (PLE 8.1)'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
- ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Revisar y exportar'],['sunatV','3 · Vista SUNAT (PLE 14.1)'],['corrV','4 · Correlativos']]],
+ ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Revisar y exportar'],['sunatV','3 · Vista SUNAT (PLE 14.1)'],['corrV','4 · Correlativos'],['fmtV','Formato Excel']]],
  ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
  ['planillas','Planillas PRo',[['plan','Planillas PRo']]],
  ['ajustes','Ajustes',[['emp','Empresas'],['hist','Plan contable y reglas'],['maest','Datos maestros'],['cfg','Configuración general'],['resp','Respaldo'],['usr','Usuarios']]]];
@@ -1549,7 +1592,7 @@ function render(){
   {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',sunatC:()=>vSunat('compras'),sunatV:()=>vSunat('ventas'),emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',sunatC:()=>vSunat('compras'),sunatV:()=>vSunat('ventas'),fmtV:vFmtV,emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
@@ -1787,6 +1830,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/conciliacion.js"></script>
 <script src="js/copiar-sire.js"></script>
 <script src="js/vista-sunat.js"></script>
+<script src="js/formato-ventas.js"></script>
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
 <script src="js/inicio.js"></script>

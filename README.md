@@ -178,3 +178,6 @@ Si el registro de ContaSis de ventas del período está vacío, «Copiar comprob
 
 ### Vista SUNAT (solo lectura) y totales por columna
 Compras → «3 · Vista SUNAT (PLE 8.1)» y Ventas → «3 · Vista SUNAT (PLE 14.1)» muestran el registro del período de trabajo (fuente ContaSis o SIRE) en el orden de columnas del PLE, con el número de columna sobre cada título y una fila de totales. No modifican datos ni exportaciones. Las tablas de Compras y Ventas llevan fila de totales que se recalcula al cambiar los comprobantes (`js/vista-sunat.js`).
+
+### Formato Excel de Ventas (importación en ContaSis)
+Ventas → «Formato Excel» genera el Excel con la plantilla oficial de NewContaSis 26.00 (44 columnas A–AR, datos desde la fila 14; «con cabecera» conserva las filas 1–13, «sin cabecera» queda listo para subir). Misma regla que Compras: con registro de ContaSis cargado exporta solo los comprobantes del RVIE que faltan; sin él (o si solo existe la copia que hizo la app) exporta todos. Cuentas contables, centro de costos, glosa y régimen especial se dejan vacíos.

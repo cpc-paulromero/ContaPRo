@@ -126,6 +126,22 @@ with sync_playwright() as p:
     inp = pg.locator("#cardVentasErp input.vE").nth(0); inp.fill("F002"); inp.dispatch_event("change"); pg.wait_for_timeout(400)
     pg.evaluate("A.tab('sunatV')"); pg.wait_for_selector("#tblSunat_ventas")
     check("F002" in pg.inner_text("#tblSunat_ventas"), "al editar el correlativo, la vista SUNAT se actualiza")
+    # 6d) Formato Excel de Ventas (plantilla ContaSis, 44 columnas): ContaSis vacío/solo copia → todos; con ContaSis real → solo faltantes
+    pg.evaluate("A.tab('fmtV')"); pg.wait_for_selector("text=Formato Excel de Ventas")
+    tv = pg.inner_text("#view")
+    check("A exportar" in tv and "se exportan todos" in tv, "Formato Excel de Ventas: sin ContaSis real exporta todos los comprobantes")
+    with pg.expect_download() as d1: pg.evaluate("A.generarVentas(false)")
+    check(filas_xlsx(d1.value.path()) == 1, "Excel de Ventas sin cabecera: 1 comprobante desde la fila 1")
+    with pg.expect_download() as d2: pg.evaluate("A.generarVentas(true)")
+    d2.value.save_as("/tmp/vta_cab.xlsx")
+    x2 = zipfile.ZipFile(d2.value.path()).read("xl/worksheets/sheet1.xml").decode()
+    check('<row r="13"' in x2 and '<row r="14"' in x2 and '<row r="15"' not in x2 and "FORMATO REGISTRO DE VENTAS" not in x2 and True, "Excel de Ventas con cabecera: plantilla (filas 1–13) + comprobante en la fila 14")
+    import zipfile, re
+    sh = zipfile.ZipFile(d1.value.path()).read("xl/worksheets/sheet1.xml").decode()
+    check("F001" in sh or "00F001" in sh, "Excel de Ventas: contiene la serie del comprobante")
+    pg.evaluate("Cruce.almacen.escribir('cx|202610|ventas.erp',{fileName:'ContaSis.xlsx',loadedAt:Date.now(),n:1,rows:Cruce.almacen.cargas('ventas','sire').find(x=>x.periodo==='202610').rows})")
+    pg.wait_for_function("Cruce.almacen.cargas('ventas','erp').some(c=>c.fileName==='ContaSis.xlsx')"); pg.evaluate("render()")
+    check("solo los que faltan" in pg.inner_text("#view") and pg.evaluate("document.querySelector('#view button.b.p').disabled"), "con ContaSis real que ya tiene todo: no hay nada que exportar")
     # 7) al volver a entrar a Registro de Compras se abre solo el período guardado
     pg.evaluate("P=null"); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Comprobantes cargados")
     check(pg.evaluate("P&&P.comps.length")==3, "al reentrar, el Registro de Compras muestra los comprobantes guardados sin pulsar nada")
