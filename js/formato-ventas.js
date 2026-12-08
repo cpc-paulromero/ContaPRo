@@ -56,8 +56,10 @@
     set(22, usd ? 'D' : 'S');
     if (usd) set(23, Math.round(n2(r.total) / (+r.tc || 1) * 100) / 100);
     set(24, r.fecha ? { d: r.fecha } : ''); set(25, cfg.condicion || 'CON');
+    const ct = cfg.ctas || {};   /* cuentas contables (del plan de la empresa): base, otros (si falta, la de base), total, ICBPER */
+    set(28, ct.base || ''); set(29, ct.otros || ct.base || ''); set(30, ct.total || '');
     if (n2(c.igv) > 0) set(38, cfg.tasaIgv || 18);
-    if (n2(c.icbper) > 0) set(43, n2(c.icbper));
+    if (n2(c.icbper) > 0) { set(43, n2(c.icbper)); set(44, ct.icbper || ''); }
     return o;
   };
   root.FormatoVentas = FV;

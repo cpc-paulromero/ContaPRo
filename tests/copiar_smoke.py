@@ -93,7 +93,7 @@ with sync_playwright() as p:
     inp = pg.locator("#cardVentasErp input.vE").nth(1); inp.fill("0008"); inp.dispatch_event("change"); pg.wait_for_timeout(500)
     check(pg.evaluate("Cruce.almacen.cargas('ventas','erp')[0].rows[0].num")=="8" and pg.evaluate("Cruce.almacen.cargas('ventas','erp')[0].rows[0].numRaw")=="0008", "editar el correlativo F001-7 → F001-0008 se guarda en la fuente")
     with pg.expect_download() as dv: pg.evaluate("A.expVentas()")
-    check(filas_xlsx(dv.value.path()) == 2, "Excel para ContaSis: cabecera + 1 comprobante")
+    check(filas_xlsx(dv.value.path()) == 1, "Excel para ContaSis (formato oficial, sin cabecera): 1 comprobante")
     pg.evaluate("A.tab('corr')") if False else None
     # 6c) totales por columna y vista SUNAT (solo lectura)
     t = pg.inner_text("#cardVentasErp tfoot")
@@ -130,6 +130,12 @@ with sync_playwright() as p:
     pg.evaluate("A.tab('fmtV')"); pg.wait_for_selector("text=Formato Excel de Ventas")
     tv = pg.inner_text("#view")
     check("A exportar" in tv and "se exportan todos" in tv, "Formato Excel de Ventas: sin ContaSis real exporta todos los comprobantes")
+    c1, c2, c3 = pg.evaluate("emp().plan.slice(0,3).map(x=>x[0])")
+    pg.fill("#cv_base", "99999"); pg.evaluate("A.guardarCtasV()"); pg.wait_for_timeout(200)
+    check(pg.evaluate("emp().cfg.ventasCtas")!={"base":"99999"}, "cuentas contables de Ventas: una cuenta que no está en el plan no se guarda")
+    pg.fill("#cv_base", c1); pg.fill("#cv_total", c2); pg.evaluate("A.guardarCtasV()"); pg.wait_for_timeout(300)
+    check(pg.evaluate("emp().cfg.ventasCtas")=={"base":c1,"total":c2}, "cuentas contables de Ventas: se guardan por empresa")
+    pg.evaluate(f"A.ctaLineaV(0,'total','{c3}')"); pg.wait_for_timeout(200)
     with pg.expect_download() as d1: pg.evaluate("A.generarVentas(false)")
     check(filas_xlsx(d1.value.path()) == 1, "Excel de Ventas sin cabecera: 1 comprobante desde la fila 1")
     with pg.expect_download() as d2: pg.evaluate("A.generarVentas(true)")
@@ -139,9 +145,10 @@ with sync_playwright() as p:
     import zipfile, re
     sh = zipfile.ZipFile(d1.value.path()).read("xl/worksheets/sheet1.xml").decode()
     check("F001" in sh or "00F001" in sh, "Excel de Ventas: contiene la serie del comprobante")
+    check(f">{c1}<" in sh and f">{c3}<" in sh and f">{c2}<" not in sh, "Excel de Ventas: cuenta de la empresa en todas las líneas y la editada en la línea")
     pg.evaluate("Cruce.almacen.escribir('cx|202610|ventas.erp',{fileName:'ContaSis.xlsx',loadedAt:Date.now(),n:1,rows:Cruce.almacen.cargas('ventas','sire').find(x=>x.periodo==='202610').rows})")
     pg.wait_for_function("Cruce.almacen.cargas('ventas','erp').some(c=>c.fileName==='ContaSis.xlsx')"); pg.evaluate("render()")
-    check("solo los que faltan" in pg.inner_text("#view") and pg.evaluate("document.querySelector('#view button.b.p').disabled"), "con ContaSis real que ya tiene todo: no hay nada que exportar")
+    check("solo los que faltan" in pg.inner_text("#view") and pg.evaluate("[...document.querySelectorAll('#view button')].find(b=>/revisar/.test(b.textContent)).disabled"), "con ContaSis real que ya tiene todo: no hay nada que exportar")
     # 7) al volver a entrar a Registro de Compras se abre solo el período guardado
     pg.evaluate("P=null"); pg.evaluate("A.tab('emp')"); pg.evaluate("A.tab('proc')"); pg.wait_for_selector("text=Comprobantes cargados")
     check(pg.evaluate("P&&P.comps.length")==3, "al reentrar, el Registro de Compras muestra los comprobantes guardados sin pulsar nada")

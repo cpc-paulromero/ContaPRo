@@ -1032,7 +1032,8 @@ A.editVentaCorr=async(pg,i,serie,numero)=>{
 A.expVentas=async()=>{
   const e=emp(),pg=PER.replace('-',''),c=Cruce.almacen.cargas('ventas','erp').find(x=>x.periodo===pg);
   if(!c||!c.rows.length)return toast('No hay Registro de Ventas para exportar en este período.','err');
-  download(await Cruce.almacen.xlsx([{nombre:'Registro de Ventas',filas:CopSire.filasVentas(c.rows)}]),`RegistroVentas_${e.ruc}_${pg}.xlsx`);
+  const rc=c.rows.map(r=>filaVentas(e,r));   // formato oficial de importación de ContaSis (el mismo de «Formato Excel»)
+  download(await armarXlsx(FormatoVentas.TPL_B64,FormatoVentas.FILA_INICIO,false,rc),`VENTAS_${e.ruc}_${pg}_registro.xlsx`);
 };
 /* Vista de solo lectura en el orden de columnas del PLE 14.1 (ventas) / 8.1 (compras), con fila de totales */
 A.sunatFuente='auto';
@@ -1064,6 +1065,19 @@ function vSunat(mod){
 }
 
 /* ===== Formato Excel de Ventas (importación en ContaSis): mismo criterio que Compras ===== */
+
+/* cuentas contables del Excel de Ventas: una por empresa para todas las líneas (e.cfg.ventasCtas) y, si se quiere, una distinta por comprobante (e.cfg.ventasLinea) */
+const CTAS_V=[['base','Base imponible (col. AB)'],['otros','Otros tributos y cargos (col. AC; vacía = la de base)'],['total','Total del comprobante (col. AD)'],['icbper','ICBPER (col. AR)']];
+const kV=r=>Concil.keyOf('ventas',r);
+function ctasVDe(e,r){const g=(e.cfg.ventasCtas)||{},l=((e.cfg.ventasLinea)||{})[kV(r)]||{};const o={};for(const [k] of CTAS_V)o[k]=l[k]||g[k]||'';return o;}
+function filaVentas(e,r){return FormatoVentas.fila(r,{condicion:e.cfg.condicion,ctas:ctasVDe(e,r)});}
+A.guardarCtasV=()=>{const e=emp(),o={};
+  for(const [k,l] of CTAS_V){const v=($('#cv_'+k).value||'').trim();if(v&&!planOk(v))return toast(`La cuenta ${v} (${l.split(' (')[0]}) no existe en el plan de cuentas.`,'err');if(v)o[k]=v;}
+  e.cfg.ventasCtas=o;save();render();toast('Cuentas contables de Ventas guardadas para '+e.nombre+'.');};
+A.ctaLineaV=(i,k,v)=>{const e=emp(),x=ventasAExportar();const r=x.lista&&x.lista[i];if(!r)return;v=String(v||'').trim();
+  if(v&&!planOk(v)){toast(`La cuenta ${v} no existe en el plan de cuentas.`,'err');return render();}
+  e.cfg.ventasLinea=e.cfg.ventasLinea||{};const key=kV(r),l=Object.assign({},e.cfg.ventasLinea[key]||{});
+  if(v)l[k]=v;else delete l[k];if(Object.keys(l).length)e.cfg.ventasLinea[key]=l;else delete e.cfg.ventasLinea[key];save();render();};
 function ventasAExportar(){
   const pg=PER.replace('-','');
   if(!window.Cruce||!Cruce.almacen||!window.FormatoVentas)return {carga:'espera'};
@@ -1080,6 +1094,10 @@ function vFmtV(){
   if(x.carga==='espera')return '<div class="card muted">Cargando módulo…</div>';
   let h=`<div class="card"><h2>Formato Excel de Ventas para ContaSis · ${mm}</h2>
    <p class="muted small">Genera el Excel del Registro de Ventas con el formato exacto de importación de NewContaSis 26.00 (44 columnas, A–AR). Regla: si ya cargaste el Registro de Ventas de ContaSis, se exportan <b>solo los comprobantes del SIRE (RVIE) que faltan</b> en él; si no hay registro de ContaSis, se exportan <b>todos</b> los del período. No modifica ningún dato.</p></div>`;
+  const gv=e.cfg.ventasCtas||{};
+  h+=`<datalist id="dlCtasV">${(e.plan||[]).filter(c=>/^[1479]/.test(c[0])).map(c=>`<option value="${esc(c[0])}">${esc(c[1])}</option>`).join('')}</datalist>
+   <div class="card"><h2>Cuentas contables de ${esc(e.nombre)}</h2><p class="muted small">Se escriben en todas las líneas del Excel. Deben existir en el plan de cuentas de la empresa${e.plan&&e.plan.length?'':' (esta empresa aún no tiene plan cargado: no se validan)'}. Si una línea necesita otra cuenta, cámbiala en la tabla de abajo.</p>
+   <div class="row">${CTAS_V.map(([k,l])=>`<div><label>${esc(l)}</label><input id="cv_${k}" list="dlCtasV" value="${esc(gv[k]||'')}" style="width:130px"></div>`).join('')}<button class="b p" onclick="A.guardarCtasV()">Guardar cuentas</button></div></div>`;
   if(x.carga==='sinSire')return h+`<div class="card"><div class="msg m-warn">No hay RVIE (SIRE ventas) cargado para ${mm}. Cárgalo en <b>Fuentes</b> (por API o archivo).</div></div>`;
   const n2=v=>fmt(Math.round((+v||0)*100)),l=x.lista;
   const tot=k=>l.reduce((a,r)=>a+Math.round((+r[k]||0)*100),0);
@@ -1088,16 +1106,16 @@ function vFmtV(){
    <div class="row"><button class="b p" ${l.length?'':'disabled'} onclick="A.generarVentas(true)">Descargar para revisar (con cabecera, filas 1–13)</button>
    <button class="b" ${l.length?'':'disabled'} onclick="A.generarVentas(false)">Descargar listo para subir (sin cabecera)</button></div></div>`;
   if(!l.length)return h+`<div class="card"><div class="msg m-ok">Todos los comprobantes del SIRE ya están en el registro de ContaSis: no hay nada que exportar.</div></div>`;
-  h+=`<div class="card"><h2>Comprobantes a exportar</h2><div class="scroll" style="max-height:480px"><table><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Exo./Inaf.</th><th class="n">Total</th><th>Mon.</th></tr>`+
-   l.slice(0,300).map(r=>`<tr><td>${esc((r.fecha||'').split('-').reverse().join('/'))}</td><td>${esc(r.tipo)} ${esc(r.serieRaw||r.serie)}-${esc(r.numRaw||r.num)}</td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.noGrav)}</td><td class="n">${n2(r.total)}</td><td>${esc(r.moneda)}</td></tr>`).join('')+
-   `<tfoot><tr><td colspan="3">Total · ${l.length} comprobantes</td><td class="n">${fmt(tot('base'))}</td><td class="n">${fmt(tot('igv'))}</td><td class="n">${fmt(tot('noGrav'))}</td><td class="n">${fmt(tot('total'))}</td><td></td></tr></tfoot></table></div>${l.length>300?`<p class="muted small">Se muestran los primeros 300 de ${l.length}; el Excel los incluye todos.</p>`:''}</div>`;
+  h+=`<div class="card"><h2>Comprobantes a exportar</h2><div class="scroll" style="max-height:480px"><table><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Exo./Inaf.</th><th class="n">Total</th><th>Mon.</th><th>Cta. base</th><th>Cta. otros</th><th>Cta. total</th></tr>`+
+   l.slice(0,300).map((r,i)=>{const cu=ctasVDe(e,r),ln=(e.cfg.ventasLinea||{})[kV(r)]||{};const inp=k=>`<td><input list="dlCtasV" value="${esc(ln[k]||'')}" placeholder="${esc(cu[k]||'')}" style="width:90px${ln[k]?';background:#fff8e1':''}" onchange="A.ctaLineaV(${i},'${k}',this.value)"></td>`;return `<tr><td>${esc((r.fecha||'').split('-').reverse().join('/'))}</td><td>${esc(r.tipo)} ${esc(r.serieRaw||r.serie)}-${esc(r.numRaw||r.num)}</td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.noGrav)}</td><td class="n">${n2(r.total)}</td><td>${esc(r.moneda)}</td>${inp('base')}${inp('otros')}${inp('total')}</tr>`;}).join('')+
+   `<tfoot><tr><td colspan="3">Total · ${l.length} comprobantes</td><td class="n">${fmt(tot('base'))}</td><td class="n">${fmt(tot('igv'))}</td><td class="n">${fmt(tot('noGrav'))}</td><td class="n">${fmt(tot('total'))}</td><td colspan="4"></td></tr></tfoot></table></div>${l.length>300?`<p class="muted small">Se muestran los primeros 300 de ${l.length}; el Excel los incluye todos.</p>`:''}</div>`;
   return h;
 }
 A.generarVentas=async(conCab)=>{
   const e=emp(),x=ventasAExportar();
   if(x.carga!=='ok'||!x.lista.length)return toast('No hay comprobantes de venta para exportar en este período.','err');
   try{
-    const rc=x.lista.map(r=>FormatoVentas.fila(r,{condicion:e.cfg.condicion}));
+    const rc=x.lista.map(r=>filaVentas(e,r));
     const blob=await armarXlsx(FormatoVentas.TPL_B64,FormatoVentas.FILA_INICIO,conCab,rc);
     download(blob,`VENTAS_${e.ruc}_${x.pg}_${conCab?'revisar':'importar'}.xlsx`);
     toast(`Excel de Ventas generado: ${x.lista.length} comprobante(s)${x.modo==='faltantes'?' (solo los que faltan en ContaSis)':''}.`);
