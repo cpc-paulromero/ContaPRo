@@ -1,6 +1,6 @@
 {
- "name": "Liquidación mensual de impuestos",
- "short_name": "Liquidación",
+ "name": "PRoConta",
+ "short_name": "PRoConta",
  "description": "Paul Romero · Asesoría Empresarial",
  "start_url": "./index.html",
  "scope": "./",

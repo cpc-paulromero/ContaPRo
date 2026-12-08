@@ -32,7 +32,7 @@
   gate.setAttribute('role', 'dialog');
   gate.innerHTML = `<form class="caja" autocomplete="on">
     <div class="enc"><img src="img/logo.png" alt="Paul Romero" width="56" height="56">
-      <div><small>Paul Romero · Asesoría Empresarial</small><h1>Liquidación mensual de impuestos</h1></div></div>
+      <div><small>Paul Romero · Asesoría Empresarial</small><h1>PRoConta</h1></div></div>
     <p>Acceso restringido. Inicia sesión para continuar.</p>
     <label for="g_mail">Correo</label><input id="g_mail" type="email" autocomplete="username" required>
     <label for="g_pw">Contraseña</label><input id="g_pw" type="password" autocomplete="current-password" required minlength="6">
