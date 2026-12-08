@@ -177,7 +177,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
       <p class="muted small">Se obtienen en SUNAT Operaciones en Línea → Empresas → Credenciales de API SUNAT. Se guardan <b>cifradas en Supabase Vault</b>, por empresa; el navegador nunca puede volver a leerlas.</p>
       ${cr.configurado ? `<div class="msg m-ok">Configuradas · usuario SOL <b>${esc(cr.usuario_sol)}</b> · client_id <code>${esc(cr.client_id)}</code>${cr.ultimo_ok ? ' · último acceso correcto: ' + esc(new Date(cr.ultimo_ok).toLocaleString('es-PE')) : ''}</div>` : '<div class="msg m-warn">Aún no hay credenciales para esta empresa.</div>'}
       ${cr.ultimo_error ? `<div class="msg m-err">Último error de SUNAT: ${esc(cr.ultimo_error)}</div>` : ''}
-      ${esAdmin() ? `<div class="row"><div><label>RUC</label><input id="sy_ruc" value="${esc(cr.ruc || e.ruc)}" maxlength="11" style="width:130px"></div>
+      ${esAdmin() ? `<div class="row"><div><label>RUC</label><input id="sy_ruc" value="${esc(e.ruc)}" maxlength="11" readonly title="Es el RUC de la empresa; no se puede cambiar aquí" style="width:130px;background:#f1f3f6"></div>
         <div><label>client_id</label><input id="sy_cid" value="${esc(cr.client_id || '')}" autocomplete="off" style="width:300px"></div>
         <div><label>client_secret ${cr.configurado ? '(vacío = conservar)' : ''}</label><input id="sy_cs" type="password" autocomplete="new-password" style="width:220px"></div></div>
         <div class="row" style="margin-top:6px"><div><label>Usuario SOL</label><input id="sy_user" value="${esc(cr.usuario_sol || '')}" autocomplete="off" style="width:170px"></div>
@@ -224,7 +224,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   SY.guardarCreds = async () => {
     const c = cloudEmp(); if (!c) return;
     const v = (id) => (el(id) ? el(id).value.trim() : '');
-    const ruc = v('sy_ruc'), cid = v('sy_cid'), usr = v('sy_user');
+    const ruc = String(c.ruc || emp().ruc || '').trim(), cid = v('sy_cid'), usr = v('sy_user');   // siempre el RUC de la empresa activa
     if (!/^\d{11}$/.test(ruc)) return toast('El RUC debe tener 11 dígitos.', 'err');
     if (!cid || !usr) return toast('client_id y usuario SOL son obligatorios.', 'err');
     try {
