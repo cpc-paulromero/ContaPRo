@@ -1500,7 +1500,7 @@ async function stgInfo(){
 /* ================= vistas ================= */
 const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
  ['fuentes','Fuentes',[['fuentes','Cargar fuentes'],['sire','API SIRE (SUNAT)']]],
- ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['corrC','3 · Correlativos'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
+ ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
  ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas'],['corrV','3 · Correlativos']]],
  ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
  ['planillas','Planillas PRo',[['plan','Planillas PRo']]],
@@ -1518,7 +1518,7 @@ function render(){
   {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrC:()=>window.Cruce?Cruce.viewCorr('compras'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
