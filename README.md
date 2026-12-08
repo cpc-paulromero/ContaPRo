@@ -155,7 +155,7 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 - **Inicio** (`js/inicio.js`): logo por empresa (se guarda reducido en los datos de la empresa y viaja con la sincronización), semáforo del mes (fuentes, cruces, registro, exportación) y siguiente paso sugerido.
 - **Fuentes**: Cargar fuentes · API SIRE (SUNAT).
 - **Compras**: 1 · Cruce SIRE vs ContaSis → 2 · Revisar y exportar → Historial de exportaciones · Formato Excel · Excluidos SSCO.
-- **Ventas**: 1 · Cruce SIRE vs ContaSis → 2 · Registro de Ventas (el cruce usa la misma lógica; solo se fija el registro).
+- **Ventas**: 1 · Cruce SIRE vs ContaSis → 2 · Revisar y exportar → 3 · Vista SUNAT (PLE 14.1) → 4 · Correlativos (el cruce usa la misma lógica; solo se fija el registro).
 - **Impuestos**: Detracciones · Renta 4.ª categoría.
 - **Ajustes**: Empresas · Plan contable y reglas · Datos maestros · Configuración general · Respaldo · Usuarios.
 - Las claves internas de pestaña no cambiaron (`A.tab('proc')`, `'detr'`, …); `A.tab('cruce')` abre el cruce de Compras.
@@ -177,4 +177,4 @@ Si el registro de ContaSis de ventas del período está vacío, «Copiar comprob
 
 
 ### Vista SUNAT (solo lectura) y totales por columna
-Compras → «Vista SUNAT 8.1» y Ventas → «4 · Vista SUNAT 14.1» muestran el registro del período de trabajo (fuente ContaSis o SIRE) en el orden de columnas del PLE, con el número de columna sobre cada título y una fila de totales. No modifican datos ni exportaciones. Las tablas de Compras y Ventas llevan fila de totales que se recalcula al cambiar los comprobantes (`js/vista-sunat.js`).
+Compras → «3 · Vista SUNAT (PLE 8.1)» y Ventas → «3 · Vista SUNAT (PLE 14.1)» muestran el registro del período de trabajo (fuente ContaSis o SIRE) en el orden de columnas del PLE, con el número de columna sobre cada título y una fila de totales. No modifican datos ni exportaciones. Las tablas de Compras y Ventas llevan fila de totales que se recalcula al cambiar los comprobantes (`js/vista-sunat.js`).

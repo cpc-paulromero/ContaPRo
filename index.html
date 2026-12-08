@@ -1043,13 +1043,20 @@ function vSunat(mod){
   if(!Cruce.almacen.asegurar())return '<div class="card muted">Cargando fuentes…</div>';
   const T=mod==='compras'?'Compras':'Ventas',F=mod==='compras'?'8.1':'14.1',pg=PER.replace('-',''),mm=mesLabel(+pg.slice(0,4),+pg.slice(4));
   const cg=o=>Cruce.almacen.cargas(mod,o).find(x=>x.periodo===pg);
-  const orig=A.sunatFuente==='sire'?'sire':A.sunatFuente==='erp'?'erp':(cg('erp')?'erp':'sire'),c=cg(orig);
+  /* Compras: la fuente por defecto es la pestaña «2 · Revisar y exportar» (P.comps vigentes), para que lo eliminado allí no aparezca aquí */
+  const revOk=mod==='compras'&&P&&pad(P.anio,4)+pad(P.mes,2)===pg&&window.Concil;
+  const revCarga=()=>{const s=x=>x/100;return {fileName:P.archivo||'',rows:P.comps.map(c=>Concil.mkRec('compras',{tipo:c.tipo,serie:c.serie,numero:c.nro,fecha:dmy(c.fecha),tdoc:c.tdoc,ndoc:c.ruc,nombre:c.rs,moneda:c.moneda,tc:c.tc,
+    biDG:s(c.v.bi),igvDG:s(c.v.igv),biDGNG:s(c.v.bi2),igvDGNG:s(c.v.igv2),biDNG:s(c.v.bi3),igvDNG:s(c.v.igv3),noGrav:s(c.v.ng),isc:s(c.v.isc),icbper:s(c.v.icb),otros:s(c.v.otros),total:s(c.v.total)}))};};
+  const modo=A.sunatFuente;
+  const orig=(modo==='rev'||(modo==='auto'&&revOk))&&revOk?'rev':modo==='sire'?'sire':modo==='erp'?'erp':(cg('erp')?'erp':'sire');
+  const c=orig==='rev'?revCarga():cg(orig);
+  const nomF={rev:'Pestaña «2 · Revisar y exportar»',erp:'Registro de ContaSis',sire:'SIRE'}[orig];
   let h=`<div class="card"><h2>Registro de ${T} — vista SUNAT (PLE ${F}) · ${mm}</h2>
    <p class="muted small">Solo lectura: muestra el Registro de ${T} del período de trabajo en el orden de columnas del formato ${F}. No cambia ContaSis ni la exportación. El número sobre cada columna es su posición en el formato; las que la app no guarda no se muestran.</p>
-   <div class="row"><div><label>Fuente</label><select onchange="A.setSunatFuente(this.value)"><option value="auto" ${A.sunatFuente==='auto'?'selected':''}>Automática (ContaSis y, si no hay, SIRE)</option><option value="erp" ${A.sunatFuente==='erp'?'selected':''}>Registro de ContaSis</option><option value="sire" ${A.sunatFuente==='sire'?'selected':''}>SIRE (${mod==='compras'?'RCE':'RVIE'})</option></select></div></div></div>`;
-  if(!c||!c.rows.length)return h+`<div class="card"><div class="msg m-warn">No hay ${orig==='erp'?'registro de ContaSis':'SIRE'} de ${T.toLowerCase()} cargado para ${mm}. Cárgalo en <b>Fuentes</b>.</div></div>`;
+   <div class="row"><div><label>Fuente</label><select onchange="A.setSunatFuente(this.value)"><option value="auto" ${A.sunatFuente==='auto'?'selected':''}>Automática (${mod==='compras'?'revisión abierta; si no, ':''}ContaSis y, si no hay, SIRE)</option>${mod==='compras'?`<option value="rev" ${A.sunatFuente==='rev'?'selected':''}>Revisión (pestaña 2 · Revisar y exportar)</option>`:''}<option value="erp" ${A.sunatFuente==='erp'?'selected':''}>Registro de ContaSis</option><option value="sire" ${A.sunatFuente==='sire'?'selected':''}>SIRE (${mod==='compras'?'RCE':'RVIE'})</option></select></div></div></div>`;
+  if(!c||!c.rows.length)return h+`<div class="card"><div class="msg m-warn">No hay ${orig==='rev'?'período abierto en la revisión':orig==='erp'?'registro de ContaSis':'SIRE'} de ${T.toLowerCase()} para ${mm}. ${orig==='rev'?'Abre el período en <b>2 · Revisar y exportar</b>.':'Cárgalo en <b>Fuentes</b>.'}</div></div>`;
   const cols=VistaSunat.COLS[mod],filas=VistaSunat.filas(mod,c.rows,pg),tot=VistaSunat.totales(mod,filas),n2=x=>fmt(Math.round(x*100));
-  h+=`<div class="card"><div class="small muted" style="margin-bottom:6px">${orig==='erp'?'Registro de ContaSis':'SIRE'} · ${esc(c.fileName||'')} · ${c.rows.length} comprobantes${mod==='ventas'?' · los descuentos y el IVAP ya vienen sumados en Base e IGV':''}</div>
+  h+=`<div class="card"><div class="small muted" style="margin-bottom:6px">${nomF} · ${esc(c.fileName||'')} · ${c.rows.length} comprobantes${mod==='ventas'?' · los descuentos y el IVAP ya vienen sumados en Base e IGV':''}</div>
    <div class="scroll" style="max-height:560px"><table id="tblSunat_${mod}"><tr>${cols.map(([nc,t,,ty])=>`<th class="${ty==='n'?'n':''}" title="Columna ${nc} del PLE ${F}"><span class="small muted">${nc}</span><br>${esc(t)}</th>`).join('')}</tr>`+
    filas.slice(0,500).map(f=>`<tr>${f.map((v,j)=>`<td class="${cols[j][3]==='n'?'n':''}">${cols[j][3]==='n'?n2(v):esc(v)}</td>`).join('')}</tr>`).join('')+
    `<tfoot><tr>${cols.map(([,,,ty],j)=>j===0?`<td colspan="1">Total (${filas.length})</td>`:`<td class="${ty==='n'?'n':''}">${ty==='n'?n2(tot[j]):''}</td>`).join('')}</tr></tfoot></table></div>${filas.length>500?`<p class="muted small">Se muestran los primeros 500 de ${filas.length}; los totales cubren todos.</p>`:''}</div>`;
@@ -1524,8 +1531,8 @@ async function stgInfo(){
 /* ================= vistas ================= */
 const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
  ['fuentes','Fuentes',[['fuentes','Cargar fuentes'],['sire','API SIRE (SUNAT)']]],
- ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['sunatC','Vista SUNAT 8.1'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
- ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas'],['corrV','3 · Correlativos'],['sunatV','4 · Vista SUNAT 14.1']]],
+ ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['sunatC','3 · Vista SUNAT (PLE 8.1)'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
+ ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Revisar y exportar'],['sunatV','3 · Vista SUNAT (PLE 14.1)'],['corrV','4 · Correlativos']]],
  ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
  ['planillas','Planillas PRo',[['plan','Planillas PRo']]],
  ['ajustes','Ajustes',[['emp','Empresas'],['hist','Plan contable y reglas'],['maest','Datos maestros'],['cfg','Configuración general'],['resp','Respaldo'],['usr','Usuarios']]]];

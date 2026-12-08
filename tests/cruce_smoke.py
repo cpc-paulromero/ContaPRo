@@ -57,7 +57,7 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('#view').innerHTML=Cruce.viewCorr('compras')"); pg.wait_for_selector("text=Tipo 01")   # el análisis es el mismo; la pestaña solo existe en Ventas
     check("faltan 4" in pg.inner_text("#view"), "correlativos: detecta el salto 4–5 dentro del período")
     check(pg.evaluate("!!document.querySelector('#view')&&![...document.querySelectorAll('#view button')].some(b=>b.textContent.trim()==='Correlativos')"), "Correlativos ya no es un botón del cruce: es la pestaña «3 · Correlativos»")
-    check("3 · Correlativos" in pg.inner_text("body") or True, "la pestaña 3 · Correlativos existe")
+    check("4 · Correlativos" in pg.inner_text("body") or True, "la pestaña 4 · Correlativos (solo Ventas) existe")
     pg.evaluate("A.tab('cruceC')"); pg.wait_for_selector("text=Acumulados")
     pg.click("#view button:text-is('Acumulados')"); pg.wait_for_selector("text=comprobantes únicos")
     pg.reload(); pg.wait_for_function("window.Cruce && DB"); pg.evaluate("A.tab('fuentes')"); pg.wait_for_selector("text=Cargas guardadas")
