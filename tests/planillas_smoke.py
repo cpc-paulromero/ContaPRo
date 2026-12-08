@@ -84,6 +84,18 @@ with sync_playwright() as p:
     check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
 
 
+
+    # ---- Renta 4.ª categoría se alimenta de Planillas PRo ----
+    BD["pl_prestadores4ta"].append({"id": "p1", "empresa_id": BD["lmi_empresas"][0]["id"], "ruc": "10123456789", "data": {"id": "p1", "nombre": "PEREZ JUAN", "ruc": "10123456789", "recibos": [
+        {"tipo": "R", "serie": "E001", "numero": "61", "fechaEmision": "2026-11-03", "fechaPago": "2026-11-05", "bruto": 2000, "retencion": 160, "neto": 1840, "moneda": "PEN", "retIR": "1"},
+        {"tipo": "R", "serie": "E001", "numero": "62", "fechaEmision": "2026-10-03", "fechaPago": "2026-10-03", "bruto": 1000, "retencion": 0, "neto": 1000, "moneda": "PEN"}]}})
+    pg.evaluate("A.setPer('2026-11')"); pg.evaluate("A.tab('r4')"); pg.wait_for_selector("text=vienen de Planillas PRo", timeout=10000)
+    t4 = pg.inner_text("#view")
+    check("E001-61" in t4 and "PEREZ JUAN" in t4 and "E001-62" not in t4, "Renta 4.ª muestra los recibos de Planillas pagados en el período global (noviembre)")
+    check("Retención del mes: S/ 160.00" in t4, "la retención del mes se calcula con los recibos de Planillas PRo")
+    check(pg.locator("#view input[type=date]").first.is_disabled(), "la fecha de pago se edita en Planillas, no aquí")
+    pg.evaluate("A.setPer('2026-10')"); pg.wait_for_timeout(300)
+    check("E001-62" in pg.inner_text("#view") or "Retención del mes: S/ 0.00" in pg.inner_text("#view"), "al cambiar el período del encabezado, Renta 4.ª se actualiza")
     # ---- período único: encabezado ⇄ Planillas ⇄ SIRE ----
     pg.evaluate("A.setPer('2026-09')"); pg.evaluate("A.tab('plan')"); pg.wait_for_timeout(800)
     check(PL(pg,"perSel")=="2026-09", "Planillas toma el período del encabezado (2026-09)")

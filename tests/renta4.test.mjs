@@ -31,3 +31,23 @@ test('análisis del mes por fecha de pago; diferidos; anulados excluidos', () =>
   a = R.analizar(rows, pagos, '202610'); assert.equal(a.pagados.length, 1); assert.equal(a.retencion, 120); assert.ok(a.pagados[0].obs.some((o) => /parcial/.test(o)) && a.pagados[0].obs.some((o) => /correspondería/.test(o)));
   assert.deepEqual(R.periodos(rows, pagos), ['202611', '202610']);
 });
+
+test('desdePlanillas: recibos de Planillas PRo → filas y pagos de Renta 4.ª (período por fecha de pago)', () => {
+  const ps = [{ ruc: '10123456789', nombre: 'PEREZ JUAN', recibos: [
+    { tipo: 'R', serie: 'E001', numero: '61', fechaEmision: '2026-10-28', fechaPago: '2026-11-05', bruto: 2000, retencion: 160, neto: 1840, moneda: 'PEN', retIR: '1' },
+    { tipo: 'R', serie: 'E001', numero: '62', fechaEmision: '2026-11-02', fechaPago: '2026-11-02', bruto: 1000, retencion: 0, neto: 1000, moneda: 'PEN' },
+    { tipo: 'R', serie: 'E001', numero: '63', fechaEmision: '2026-11-03', fechaPago: '2026-11-03', bruto: 3000, retencion: 0, neto: 3000, moneda: 'PEN', retIR: '0' },
+  ] }];
+  const { rows, pagos } = R.desdePlanillas(ps);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].k, '10123456789|E001-61');
+  assert.equal(pagos['10123456789|E001-61'].fp, '2026-11-05');
+  const a = R.analizar(rows, pagos, '202611');
+  assert.equal(a.pagados.length, 3);
+  assert.equal(a.retencion, 160, 'solo el recibo > 1,500 con retención; el marcado sin retención IR no suma');
+  assert.equal(R.analizar(rows, pagos, '202610').pagados.length, 0, 'el mes lo da la fecha de pago, no la de emisión');
+});
+test('desdePlanillas: sin recibos devuelve vacío', () => {
+  assert.deepEqual(R.desdePlanillas([]), { rows: [], pagos: {} });
+  assert.deepEqual(R.desdePlanillas(null), { rows: [], pagos: {} });
+});
