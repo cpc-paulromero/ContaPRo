@@ -66,3 +66,17 @@ test('Ventas: la copia del RVIE vale como un registro de ContaSis (ida y vuelta 
   const y = res.rows[0];
   assert.deepEqual([y.tipo, y.serie, y.num, y.ndoc, y.base, y.igv, y.total, y.fecha], ['01', 'F001', '8', '20555555551', 100, 18, 118, '2026-10-05']);
 });
+
+test('Vista SUNAT: orden de columnas y totales sin error de coma flotante', () => {
+  const V = require('../js/vista-sunat.js');
+  const mk = (n, b, i) => C.mkRec('ventas', { tipo: '01', serie: 'F001', numero: String(n), fecha: '05/10/2026', tdoc: '6', ndoc: '20555555551', nombre: 'CLI', base: b, igv: i, total: (+b + +i).toFixed(2), moneda: 'PEN' });
+  const recs = [mk(1, '0.10', '0.02'), mk(2, '0.20', '0.04'), mk(3, '100.10', '18.02')];
+  const f = V.filas('ventas', recs, '202610');
+  const cab = V.COLS.ventas.map((c) => c[1]);
+  assert.ok(cab.indexOf('Fecha emisión') < cab.indexOf('Tipo CP') && cab.indexOf('Tipo CP') < cab.indexOf('Base imponible gravada') && cab.indexOf('Base imponible gravada') < cab.indexOf('Total CP'));
+  assert.deepEqual(V.COLS.ventas.map((c) => c[0]), [...V.COLS.ventas.map((c) => c[0])].sort((a, b) => a - b));
+  assert.deepEqual(V.COLS.compras.map((c) => c[0]), [...V.COLS.compras.map((c) => c[0])].sort((a, b) => a - b));
+  const t = V.totales('ventas', f), j = (k) => V.COLS.ventas.findIndex((c) => c[2] === k);
+  assert.equal(t[j('base')], 100.4); assert.equal(t[j('igv')], 18.08); assert.equal(t[j('total')], 118.48);
+  assert.equal(t[0], null);
+});

@@ -174,3 +174,7 @@ Estas pruebas usan simulaciones (no hay acceso a SUNAT ni a tu proyecto Supabase
 
 ### Copiar el RVIE al Registro de Ventas (formato ContaSis)
 Si el registro de ContaSis de ventas del período está vacío, «Copiar comprobantes del SIRE» crea también la fuente ContaSis de ventas con los mismos comprobantes normalizados que daría importar el archivo de ContaSis. En «Registro de Ventas» se pueden corregir serie y número (alimenta «Correlativos») y exportar un Excel. Si ContaSis ya tenía comprobantes ese período, no se modifica.
+
+
+### Vista SUNAT (solo lectura) y totales por columna
+Compras → «Vista SUNAT 8.1» y Ventas → «4 · Vista SUNAT 14.1» muestran el registro del período de trabajo (fuente ContaSis o SIRE) en el orden de columnas del PLE, con el número de columna sobre cada título y una fila de totales. No modifican datos ni exportaciones. Las tablas de Compras y Ventas llevan fila de totales que se recalcula al cambiar los comprobantes (`js/vista-sunat.js`).

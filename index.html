@@ -126,6 +126,7 @@ header .emp input[type=month]{padding:4px 6px;border-radius:6px;border:1px solid
   .chip{padding:7px 12px}
 }
 @media (max-width:380px){.grid{grid-template-columns:1fr}}
+tfoot td{font-weight:700;border-top:2px solid var(--navy,#1f2a4d);background:#f4f6fb}
 </style>
 </head>
 <body>
@@ -1018,9 +1019,9 @@ function cardVentasErp(e){
   return `<div class="card" id="cardVentasErp"><h2>Registro de Ventas (formato ContaSis) · ${mesLabel(+pg.slice(0,4),+pg.slice(4))} <span class="muted small">${c.rows.length} comprobantes · ${esc(c.fileName||'')}</span></h2>
    <p class="muted small">Es la misma fuente que se obtiene al importar el registro de ContaSis: alimenta «Correlativos» y el cruce. Puedes corregir serie y número; el cambio se guarda al salir del campo.</p>
    <div class="row"><button class="b p" onclick="A.expVentas()">Exportar Excel para ContaSis</button></div>
-   <div class="scroll"><table><tr><th>Fecha</th><th>Tipo</th><th>Serie</th><th>Número</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th></tr>`+
-   c.rows.slice(0,500).map((r,i)=>`<tr><td>${esc(r.fecha||'')}</td><td>${esc(r.tipo)}</td><td><input class="vE" value="${esc(r.serieRaw||r.serie)}" style="width:70px" onchange="A.editVentaCorr('${pg}',${i},this.value,null)"></td><td><input class="vE" value="${esc(r.numRaw||r.num)}" style="width:100px" onchange="A.editVentaCorr('${pg}',${i},null,this.value)"></td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.total)}</td></tr>`).join('')+
-   `</table></div>${c.rows.length>500?`<p class="muted small">Se muestran los primeros 500 de ${c.rows.length}; el Excel exporta todos.</p>`:''}</div>`;
+   <div class="scroll"><table><tr><th>Fecha</th><th>Tipo</th><th>Serie</th><th>Número</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Exo./Inaf.</th><th class="n">Total</th></tr>`+
+   c.rows.slice(0,500).map((r,i)=>`<tr><td>${esc((r.fecha||'').split('-').reverse().join('/'))}</td><td>${esc(r.tipo)}</td><td><input class="vE" value="${esc(r.serieRaw||r.serie)}" style="width:70px" onchange="A.editVentaCorr('${pg}',${i},this.value,null)"></td><td><input class="vE" value="${esc(r.numRaw||r.num)}" style="width:100px" onchange="A.editVentaCorr('${pg}',${i},null,this.value)"></td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.noGrav)}</td><td class="n">${n2(r.total)}</td></tr>`).join('')+
+   `<tfoot><tr><td colspan="5">Total · ${c.rows.length} comprobantes</td>`+['base','igv','noGrav','total'].map(k=>`<td class="n">${n2(c.rows.reduce((a,r)=>a+Math.round((+r[k]||0)*100),0)/100)}</td>`).join('')+`</tr></tfoot></table></div>${c.rows.length>500?`<p class="muted small">Se muestran los primeros 500 de ${c.rows.length}; el Excel exporta todos.</p>`:''}</div>`;
 }
 A.editVentaCorr=async(pg,i,serie,numero)=>{
   try{const k=`cx|${pg}|ventas.erp`,d=(Cruce.almacen.datos()||{})[k];if(!d||!d.rows[i])return;
@@ -1033,6 +1034,27 @@ A.expVentas=async()=>{
   if(!c||!c.rows.length)return toast('No hay Registro de Ventas para exportar en este período.','err');
   download(await Cruce.almacen.xlsx([{nombre:'Registro de Ventas',filas:CopSire.filasVentas(c.rows)}]),`RegistroVentas_${e.ruc}_${pg}.xlsx`);
 };
+/* Vista de solo lectura en el orden de columnas del PLE 14.1 (ventas) / 8.1 (compras), con fila de totales */
+A.sunatFuente='auto';
+A.setSunatFuente=v=>{A.sunatFuente=v;render();};
+function vSunat(mod){
+  const e=emp();if(!e)return sinEmpresa();
+  if(!window.Cruce||!Cruce.almacen||!window.VistaSunat)return '<div class="card muted">Cargando módulo…</div>';
+  if(!Cruce.almacen.asegurar())return '<div class="card muted">Cargando fuentes…</div>';
+  const T=mod==='compras'?'Compras':'Ventas',F=mod==='compras'?'8.1':'14.1',pg=PER.replace('-',''),mm=mesLabel(+pg.slice(0,4),+pg.slice(4));
+  const cg=o=>Cruce.almacen.cargas(mod,o).find(x=>x.periodo===pg);
+  const orig=A.sunatFuente==='sire'?'sire':A.sunatFuente==='erp'?'erp':(cg('erp')?'erp':'sire'),c=cg(orig);
+  let h=`<div class="card"><h2>Registro de ${T} — vista SUNAT (PLE ${F}) · ${mm}</h2>
+   <p class="muted small">Solo lectura: muestra el Registro de ${T} del período de trabajo en el orden de columnas del formato ${F}. No cambia ContaSis ni la exportación. El número sobre cada columna es su posición en el formato; las que la app no guarda no se muestran.</p>
+   <div class="row"><div><label>Fuente</label><select onchange="A.setSunatFuente(this.value)"><option value="auto" ${A.sunatFuente==='auto'?'selected':''}>Automática (ContaSis y, si no hay, SIRE)</option><option value="erp" ${A.sunatFuente==='erp'?'selected':''}>Registro de ContaSis</option><option value="sire" ${A.sunatFuente==='sire'?'selected':''}>SIRE (${mod==='compras'?'RCE':'RVIE'})</option></select></div></div></div>`;
+  if(!c||!c.rows.length)return h+`<div class="card"><div class="msg m-warn">No hay ${orig==='erp'?'registro de ContaSis':'SIRE'} de ${T.toLowerCase()} cargado para ${mm}. Cárgalo en <b>Fuentes</b>.</div></div>`;
+  const cols=VistaSunat.COLS[mod],filas=VistaSunat.filas(mod,c.rows,pg),tot=VistaSunat.totales(mod,filas),n2=x=>fmt(Math.round(x*100));
+  h+=`<div class="card"><div class="small muted" style="margin-bottom:6px">${orig==='erp'?'Registro de ContaSis':'SIRE'} · ${esc(c.fileName||'')} · ${c.rows.length} comprobantes${mod==='ventas'?' · los descuentos y el IVAP ya vienen sumados en Base e IGV':''}</div>
+   <div class="scroll" style="max-height:560px"><table id="tblSunat_${mod}"><tr>${cols.map(([nc,t,,ty])=>`<th class="${ty==='n'?'n':''}" title="Columna ${nc} del PLE ${F}"><span class="small muted">${nc}</span><br>${esc(t)}</th>`).join('')}</tr>`+
+   filas.slice(0,500).map(f=>`<tr>${f.map((v,j)=>`<td class="${cols[j][3]==='n'?'n':''}">${cols[j][3]==='n'?n2(v):esc(v)}</td>`).join('')}</tr>`).join('')+
+   `<tfoot><tr>${cols.map(([,,,ty],j)=>j===0?`<td colspan="1">Total (${filas.length})</td>`:`<td class="${ty==='n'?'n':''}">${ty==='n'?n2(tot[j]):''}</td>`).join('')}</tr></tfoot></table></div>${filas.length>500?`<p class="muted small">Se muestran los primeros 500 de ${filas.length}; los totales cubren todos.</p>`:''}</div>`;
+  return h;
+}
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
   let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
@@ -1047,10 +1069,12 @@ function vVentas(){
   for(const [a,m] of per){const v=e.bases[a][m].ventas;
     h+=`<tr><td>${mesLabel(a,m)}</td><td class="n">${v.length}</td><td class="n">${fmt(Math.round(v.reduce((s,x)=>s+num(x.bi),0)*100))}</td><td class="n">${fmt(Math.round(v.reduce((s,x)=>s+num(x.igv),0)*100))}</td><td class="n">${fmt(Math.round(v.reduce((s,x)=>s+num(x.total),0)*100))}</td>
      <td><button class="b" style="padding:2px 8px" onclick="A.verV(${a},${m})">Ver</button> <button class="b d" style="padding:2px 8px" onclick="A.limpiarBase('ventas',${a},${m})">Limpiar ventas</button></td></tr>`;}
+  {const tv=per.reduce((a,[y,m])=>{const v=e.bases[y][m].ventas;a.n+=v.length;a.bi+=v.reduce((s2,x)=>s2+Math.round(num(x.bi)*100),0);a.igv+=v.reduce((s2,x)=>s2+Math.round(num(x.igv)*100),0);a.t+=v.reduce((s2,x)=>s2+Math.round(num(x.total)*100),0);return a;},{n:0,bi:0,igv:0,t:0});
+    h+=`<tfoot><tr><td>Total</td><td class="n">${tv.n}</td><td class="n">${fmt(tv.bi)}</td><td class="n">${fmt(tv.igv)}</td><td class="n">${fmt(tv.t)}</td><td></td></tr></tfoot>`;}
   h+=`</table></div></div>`;
   if(A.vv&&e.bases[A.vv[0]]&&e.bases[A.vv[0]][A.vv[1]]&&e.bases[A.vv[0]][A.vv[1]].ventas.length){const v=e.bases[A.vv[0]][A.vv[1]].ventas;
-    h+=`<div class="card"><h2>Detalle · ${mesLabel(+A.vv[0],+A.vv[1])}</h2><div class="scroll"><table><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th><th>Mon.</th></tr>`+
-      v.slice(0,300).map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc(x.tipo)} ${esc(x.serie)}-${esc(x.nro)}</td><td>${esc(x.rs)}<div class="small muted">${esc(x.ruc)}</div></td><td class="n">${fmt(Math.round(num(x.bi)*100))}</td><td class="n">${fmt(Math.round(num(x.igv)*100))}</td><td class="n">${fmt(Math.round(num(x.total)*100))}</td><td>${esc(x.moneda)}</td></tr>`).join('')+`</table></div>${v.length>300?`<p class="muted small">Se muestran los primeros 300 de ${v.length}.</p>`:''}</div>`;}
+    h+=`<div class="card"><h2>Detalle · ${mesLabel(+A.vv[0],+A.vv[1])}</h2><div class="scroll"><table><tr><th>Fecha</th><th>Comprobante</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Total</th><th class="n">Exo./Inaf.</th><th>Mon.</th></tr>`+
+      v.slice(0,300).map(x=>`<tr><td>${esc(x.fecha)}</td><td>${esc(x.tipo)} ${esc(x.serie)}-${esc(x.nro)}</td><td>${esc(x.rs)}<div class="small muted">${esc(x.ruc)}</div></td><td class="n">${fmt(Math.round(num(x.bi)*100))}</td><td class="n">${fmt(Math.round(num(x.igv)*100))}</td><td class="n">${fmt(Math.round(num(x.total)*100))}</td><td class="n">${fmt(Math.round((num(x.exo)+num(x.inaf))*100))}</td><td>${esc(x.moneda)}</td></tr>`).join('')+`<tfoot><tr><td colspan="3">Total · ${v.length} comprobantes</td>${['bi','igv','total'].map(k=>`<td class="n">${fmt(v.reduce((a,x)=>a+Math.round(num(x[k])*100),0))}</td>`).join('')}<td class="n">${fmt(v.reduce((a,x)=>a+Math.round((num(x.exo)+num(x.inaf))*100),0))}</td><td></td></tr></tfoot></table></div>${v.length>300?`<p class="muted small">Se muestran los primeros 300 de ${v.length}.</p>`:''}</div>`;}
   return h;
 }
 
@@ -1500,8 +1524,8 @@ async function stgInfo(){
 /* ================= vistas ================= */
 const GROUPS=[['inicio','Inicio',[['inicio','Resumen del mes']]],
  ['fuentes','Fuentes',[['fuentes','Cargar fuentes'],['sire','API SIRE (SUNAT)']]],
- ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
- ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas'],['corrV','3 · Correlativos']]],
+ ['compras','Compras',[['cruceC','1 · Cruce SIRE vs ContaSis'],['proc','2 · Revisar y exportar'],['sunatC','Vista SUNAT 8.1'],['his','Historial de exportaciones'],['fmt','Formato Excel'],['ssco','Excluidos SSCO']]],
+ ['ventas','Ventas',[['cruceV','1 · Cruce SIRE vs ContaSis'],['ventas','2 · Registro de Ventas'],['corrV','3 · Correlativos'],['sunatV','4 · Vista SUNAT 14.1']]],
  ['imp','Impuestos',[['detr','Detracciones'],['r4','Renta 4.ª categoría']]],
  ['planillas','Planillas PRo',[['plan','Planillas PRo']]],
  ['ajustes','Ajustes',[['emp','Empresas'],['hist','Plan contable y reglas'],['maest','Datos maestros'],['cfg','Configuración general'],['resp','Respaldo'],['usr','Usuarios']]]];
@@ -1518,7 +1542,7 @@ function render(){
   {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
-  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
+  const v={inicio:()=>window.Inicio?Inicio.view():'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',sunatC:()=>vSunat('compras'),sunatV:()=>vSunat('ventas'),emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
   const keepFiles=document.activeElement&&document.activeElement.type==='file';
   $('#view').innerHTML=(NOPERSIST?'<div class="msg m-err">Aquí no se pueden guardar datos entre visitas (ventana privada o visor restringido). Puedes trabajar normalmente, pero todo se perderá al cerrar: usa Respaldo → Exportar antes de salir.</div>':'')+v();
   envolverTablas($('#view'));
@@ -1616,6 +1640,9 @@ function vProc(){
     h+=`<tr style="${c.ssco&&!c.sscoReinc?'background:#fdecea':c.incluir===false?'opacity:.55':''}"><td><input type="checkbox" class="ck" ${A.sel.has(c.id)?'checked':''} onchange="A.selTog(${c.id},this.checked)"></td><td>${c.incluir===true?'✔':c.incluir===false?'✖':'?'}</td><td>${dmy(c.fecha)}</td><td>${c.tipo} ${esc(c.serie)}-${esc(c.nro)}</td><td>${esc(c.rs)}<div class="small muted">${esc(c.ruc)}${c.xml?' · '+xmlBadges(c):''}${c.fuenteXml?' · <span class="badge b-gray">solo XML</span>':''}</div>${c.xml&&c.xml.items.length?`<div class="small muted">${esc(xmlItems(c.xml))}</div>`:''}</td>
      <td class="n">${fmt(c.v.bi)}</td><td class="n">${fmt(c.v.igv)}</td><td class="n">${fmt(c.v.ng+c.v.otros+c.v.isc+c.v.icb)}</td><td class="n">${fmt(c.v.total)}</td><td>${val.tasa!=null?val.tasa+' %':'—'}</td>${tasaDiv(c.v.igv,c.v.bi)}<td>${esc(c.cuenta||'—')}</td><td class="small">${esc(gl||'—')}</td><td>${st.join(' ')}</td><td style="white-space:nowrap"><button class="b d" title="Eliminar este comprobante" style="padding:2px 8px" onclick="A.delComp(${c.id})">🗑</button></td></tr>`;
   }
+  {const sm=l=>l.reduce((a,c)=>({bi:a.bi+c.v.bi,igv:a.igv+c.v.igv,ot:a.ot+c.v.ng+c.v.otros+c.v.isc+c.v.icb,t:a.t+c.v.total}),{bi:0,igv:0,ot:0,t:0});
+    const fila=(txt,l)=>{const x=sm(l);return `<tr><td colspan="5">${txt}</td><td class="n">${fmt(x.bi)}</td><td class="n">${fmt(x.igv)}</td><td class="n">${fmt(x.ot)}</td><td class="n">${fmt(x.t)}</td><td colspan="6"></td></tr>`;};
+    h+=`<tfoot>${fila(`Total · ${P.comps.length} comprobantes mostrados`,P.comps)}${exc.length?fila(`Total · ${inc.length} incluidos (los que se exportan)`,inc):''}</tfoot>`;}
   h+=`</table></div></div>`;
   h+=vProveedores();
 
@@ -1752,6 +1779,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/conciliacion-core.js"></script>
 <script src="js/conciliacion.js"></script>
 <script src="js/copiar-sire.js"></script>
+<script src="js/vista-sunat.js"></script>
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
 <script src="js/inicio.js"></script>
