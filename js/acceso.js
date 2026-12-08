@@ -10,7 +10,8 @@
   const css = document.createElement('style');
   css.textContent = `
   body.sin-acceso > *:not(#gate){display:none!important}
-  #gate{position:fixed;inset:0;z-index:99999;background:#2C3C63;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
+  #gate{position:fixed;inset:0;z-index:99999;background:#2C3C63;display:flex;align-items:flex-start;justify-content:center;padding:16px;font-family:inherit;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #gate .caja{margin:auto 0}
   #gate .caja{background:#fff;border-radius:12px;border-top:5px solid #C9AA6F;width:100%;max-width:380px;padding:28px 26px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
   #gate .enc{display:flex;align-items:center;gap:14px;margin-bottom:6px}
   #gate .enc img{width:56px;height:56px;border-radius:10px;flex:none;display:block}
@@ -42,7 +43,7 @@
   gate.setAttribute('role', 'dialog');
   gate.innerHTML = `<form class="caja" autocomplete="on">
     <div class="enc"><img src="img/logo.png" alt="Paul Romero" width="56" height="56">
-      <div><small>Paul Romero · Asesoría Empresarial</small><h1>PRoConta</h1></div></div>
+      <div><small>Paul Romero · Asesoría Empresarial</small><h1>ContaPro</h1></div></div>
     <p>Acceso restringido. Inicia sesión para continuar.</p>
     <label for="g_mail">Correo</label><input id="g_mail" type="email" autocomplete="username" required>
     <label for="g_pw">Contraseña</label><input id="g_pw" type="password" autocomplete="current-password" required minlength="6">

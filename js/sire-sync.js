@@ -27,7 +27,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     const d = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);   // mes anterior
     return [d.getFullYear(), d.getMonth() + 1];
   }
-  /* El período NO se guarda aquí: es el global de PRoConta (encabezado). st.anio/st.mes solo son su reflejo. */
+  /* El período NO se guarda aquí: es el global de ContaPro (encabezado). st.anio/st.mes solo son su reflejo. */
   function sincPer() {
     try { if (typeof perAM === 'function') { const [a, m] = perAM(); st.anio = a; st.mes = m; return; } } catch (e) { /* sin global */ }
     if (!st.anio) [st.anio, st.mes] = periodoPorDefecto();

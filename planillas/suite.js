@@ -1,6 +1,6 @@
-/* Planillas PRo dentro de PRoConta («modo suite»).
+/* Planillas PRo dentro de ContaPro («modo suite»).
    La lógica de planillas (index.html) es la de la app original, sin cambios de cálculo. Este archivo solo:
-   · sustituye el cliente de Supabase por un adaptador sobre window.parent.Cloud (misma sesión de PRoConta);
+   · sustituye el cliente de Supabase por un adaptador sobre window.parent.Cloud (misma sesión de ContaPro);
    · guarda en las tablas pl_* (vinculadas solo por empresa_id) y usa lmi_empresas como maestro de empresas;
    · hace que la empresa activa siga a la de la suite y oculta lo que ya no aplica (crear/eliminar empresas, cuentas de terceros). */
 (function () {
@@ -9,7 +9,7 @@
   try { if (window.parent !== window && window.parent.Cloud && window.parent.Cloud.logged) Cloud = window.parent.Cloud; } catch (e) { Cloud = null; }
   window.SUITE = !!Cloud;
   if (!Cloud) {
-    document.getElementById('boot').innerHTML = '<div class="note" style="margin:30px">Planillas PRo se abre desde PRoConta (pestaña «Planillas»). Inicia sesión allí.</div>';
+    document.getElementById('boot').innerHTML = '<div class="note" style="margin:30px">Planillas PRo se abre desde ContaPro (pestaña «Planillas»). Inicia sesión allí.</div>';
     return;
   }
   document.body.classList.add('suite');
@@ -40,7 +40,7 @@
         return { data: [], error: null };
       }
       if (t === 'empresas') return await this.empresas();
-      var tabla = T[t]; if (!tabla) return { data: null, error: { message: 'Tabla no disponible en PRoConta: ' + t } };
+      var tabla = T[t]; if (!tabla) return { data: null, error: { message: 'Tabla no disponible en ContaPro: ' + t } };
       if (this.op === 'select') {
         var q = ['select=*'].concat(this.filtro(), ['order=' + ORDEN[tabla]]);
         var a = this.r ? this.r[0] : 0, n = this.r ? this.r[1] - this.r[0] + 1 : 1000;
@@ -55,9 +55,9 @@
   QB.prototype.guardar = async function (tabla, rows) {
     for (var i = 0; i < rows.length; i += 400) await Cloud.insert(tabla, rows.slice(i, i + 400), { upsert: true, onConflict: CONFLICTO[tabla] });
   };
-  /* empresas = lmi_empresas (RUC y razón social, maestro de PRoConta) + pl_empresa_cfg (datos propios de planillas) */
+  /* empresas = lmi_empresas (RUC y razón social, maestro de ContaPro) + pl_empresa_cfg (datos propios de planillas) */
   QB.prototype.empresas = async function () {
-    if (this.op === 'delete') return { error: { message: 'Las empresas se administran en PRoConta.' } };
+    if (this.op === 'delete') return { error: { message: 'Las empresas se administran en ContaPro.' } };
     if (this.op === 'upsert') {
       var filas = this.rows.map(function (e) {
         var o = { empresa_id: e.id, tipo_cuenta: 'cliente', origen: 'admin' };
@@ -73,7 +73,7 @@
   };
   var sb = {
     from: function (t) { return new QB(t); },
-    rpc: async function () { return { data: null, error: { message: 'No disponible en PRoConta (las cuentas se administran en la suite).' } }; },
+    rpc: async function () { return { data: null, error: { message: 'No disponible en ContaPro (las cuentas se administran en la suite).' } }; },
     auth: { getSession: async function () { return { data: { session: null } }; }, signOut: async function () {}, signInWithPassword: async function () { return { error: { message: 'No disponible' } }; }, updateUser: async function () { return { error: { message: 'No disponible' } }; } }
   };
 
@@ -86,7 +86,7 @@
     if (aplicarPer()) cambio = true;
     if (cambio) { try { render(); } catch (x) { /* aún no listo */ } }
   };
-  /* Período: el de PRoConta (encabezado) es el único; Planillas lo sigue y, si se cambia aquí, se cambia en la suite */
+  /* Período: el de ContaPro (encabezado) es el único; Planillas lo sigue y, si se cambia aquí, se cambia en la suite */
   function perGlobal() { try { return window.parent.eval('A.per()') || null; } catch (e) { return null; } }
   window.PL_per = function (v) { if (!/^\d{4}-\d{2}$/.test(v || '')) return; try { window.parent.eval('A.setPer(' + JSON.stringify(v) + ')'); } catch (e) { perSel = v; render(); } };
   function aplicarPer() {
@@ -103,7 +103,7 @@
     m.querySelectorAll('button.pri').forEach(function (b) { if (/formEmp\(\)/.test(b.getAttribute('onclick') || '')) b.remove(); });
     m.querySelectorAll('button.bad').forEach(function (b) { b.remove(); });
     var tb = m.querySelector('table'); if (tb) tb.querySelectorAll('tr').forEach(function (tr) { var c = tr.children; if (c.length >= 8) { c[6].remove(); c[5].remove(); } });
-    var h = m.querySelector('.hint'); if (h) h.innerHTML = 'Las empresas se registran en PRoConta (mismo RUC y razón social para impuestos y planillas). Aquí defines el <b>régimen laboral</b> y los datos propios de planillas.';
+    var h = m.querySelector('.hint'); if (h) h.innerHTML = 'Las empresas se registran en ContaPro (mismo RUC y razón social para impuestos y planillas). Aquí defines el <b>régimen laboral</b> y los datos propios de planillas.';
   };
   var formEmp0 = formEmp;
   formEmp = function (id) {
@@ -121,18 +121,18 @@
   };
   renderHdr = function () {
     var r = rmvAt(), nx = S.config.rmvHist.filter(function (h) { return h.desde > isoD(new Date()); }).sort(function (a, b) { return a.desde.localeCompare(b.desde); })[0], e = emp(empSel);
-    document.getElementById('hdr').innerHTML = '<span class="pill" title="Empresa activa de PRoConta">' + (e ? esc(e.razon) + ' – ' + esc(e.ruc) : 'Sin empresa') + '</span>' +
+    document.getElementById('hdr').innerHTML = '<span class="pill" title="Empresa activa de ContaPro">' + (e ? esc(e.razon) + ' – ' + esc(e.ruc) : 'Sin empresa') + '</span>' +
       '<button class="pill" title="Editar RMV" onclick="go(\'parametros\')">RMV ' + S_(r) + (nx ? ' → ' + S_(nx.monto) + ' desde ' + nx.desde : '') + '</button>';
   };
   needEmp = function () {
     if (S.empresas.length && emp(empSel)) return false;
-    document.getElementById('main').innerHTML = '<div class="card"><div class="empty">La empresa activa de PRoConta (RUC ' + esc(rucActivo() || '—') + ') aún no está registrada en la nube.<br>Selecciónala en PRoConta y vuelve a abrir esta pestaña, o regístrala en <b>Fuentes → Sincronizar con SUNAT</b>.</div></div>';
+    document.getElementById('main').innerHTML = '<div class="card"><div class="empty">La empresa activa de ContaPro (RUC ' + esc(rucActivo() || '—') + ') aún no está registrada en la nube.<br>Selecciónala en ContaPro y vuelve a abrir esta pestaña, o regístrala en <b>Fuentes → Sincronizar con SUNAT</b>.</div></div>';
     return true;
   };
   var i = TABS.findIndex(function (t) { return t[0] === 'cuenta'; }); if (i >= 0) TABS.splice(i, 1);
   setEmp = function (id) { empSel = id; render(); };
-  /* el respaldo de la app original trae ids de empresa antiguos: se importa con el importador de PRoConta (vincula por RUC) */
-  restaurar = function () { try { window.parent.eval("A.tab('resp')"); setTimeout(function () { var c = window.parent.document.getElementById('plImp'); if (c) c.scrollIntoView(); }, 200); } catch (e) { toast('Usa PRoConta → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); } };
+  /* el respaldo de la app original trae ids de empresa antiguos: se importa con el importador de ContaPro (vincula por RUC) */
+  restaurar = function () { try { window.parent.eval("A.tab('resp')"); setTimeout(function () { var c = window.parent.document.getElementById('plImp'); if (c) c.scrollIntoView(); }, 200); } catch (e) { toast('Usa ContaPro → Ajustes → Respaldo → «Importar respaldo de PlanillaPRo».'); } };
 
   (async function () {
     try {

@@ -1,4 +1,4 @@
-/* PRoConta · pestaña «Planillas PRo». Carga la sub-suite (planillas/index.html) en un iframe del mismo origen que se
+/* ContaPro · pestaña «Planillas PRo». Carga la sub-suite (planillas/index.html) en un iframe del mismo origen que se
    conserva entre pestañas (no se recarga), comparte la sesión (window.Cloud) y sigue a la empresa activa de la suite. */
 (function (root) {
   'use strict';
