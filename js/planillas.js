@@ -2,7 +2,7 @@
    conserva entre pestañas (no se recarga), comparte la sesión (window.Cloud) y sigue a la empresa activa de la suite. */
 (function (root) {
   'use strict';
-  let fr = null, listo = false, registrando = false, avisoRuc = null;
+  let fr = null, listo = false, registrando = false, avisoRuc = null; const reintentadas = new Set();
 
   function empresaActiva() { try { return typeof emp === 'function' ? emp() : null; } catch (e) { return null; } }
   function avisar(m) { try { if (typeof toast === 'function') toast(m); } catch (e) { /* sin aviso */ } }
@@ -40,7 +40,13 @@
     const creada = await asegurarEnNube(e);
     fr.style.display = 'block'; ajustar();
     if (creada && listo) { try { fr.contentWindow.location.reload(); } catch (x) { /* se recargará solo */ } }
-    else if (listo) { try { fr.contentWindow.PL_sync && fr.contentWindow.PL_sync(); } catch (x) { /* sin acceso */ } }
+    else if (listo) {
+      try {
+        const w = fr.contentWindow; w.PL_sync && w.PL_sync();
+        /* la empresa ya está en la nube pero Planillas aún no la conoce (p. ej. se registró desde el SIRE): se recarga una vez */
+        if (e && w.PL_estado && !w.PL_estado().enNube && !reintentadas.has(e.ruc)) { reintentadas.add(e.ruc); w.location.reload(); }
+      } catch (x) { /* sin acceso */ }
+    }
   }
   function ocultar() { if (fr) fr.style.display = 'none'; }
   /* lo llama render() de la suite en cada dibujo */

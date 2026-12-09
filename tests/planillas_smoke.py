@@ -83,6 +83,25 @@ with sync_playwright() as p:
     pg.wait_for_function("(()=>{try{const w=document.getElementById('plFrame').contentWindow;return !w.__viejo&&w.eval('S.trabajadores.length')===1}catch(e){return false}})()", timeout=15000)
     check(PL(pg,"S.trabajadores[0].dni")=="12345678", "tras recargar, el trabajador vuelve desde la nube")
 
+    # ---- cambio de empresa en la suite: Planillas sigue a la activa y la boleta usa sus datos ----
+    RUC2 = "20888888882"
+    id1 = BD["lmi_empresas"][0]["id"]; id2 = str(uuid.uuid4())
+    BD["lmi_empresas"].append({"id": id2, "ruc": RUC2, "razon_social": "SEGUNDA SAC", "created_at": "2026-01-02"})
+    BD["pl_empresa_cfg"].append({"empresa_id": id2, "tipo_cuenta": "cliente", "origen": "admin", "regimen_id": "MICRO", "direccion": "AV. SEGUNDA 123", "rubro": "COMERCIO", "ciudad": "TRUJILLO", "departamento": "La Libertad", "provincia": "Trujillo", "distrito": "Trujillo"})
+    BD["pl_empresa_cfg"][0].update({"direccion": "JR. PRIMERA 456", "rubro": "SERVICIOS"})
+    pg.evaluate("DB.empresas['%s']={ruc:'%s',nombre:'SEGUNDA SAC',plan:[],reglas:{},glosas:{},periodos:{},bases:{}};ensureEmp(DB.empresas['%s'])" % (RUC2, RUC2, RUC2))
+    pg.evaluate("A.tab('plan')"); pg.wait_for_timeout(500)
+    pg.evaluate("A.setEmp('%s')" % RUC2); pg.wait_for_timeout(900)
+    pg.wait_for_function("(()=>{try{const w=document.getElementById('plFrame').contentWindow;return w.eval('S.empresas.length')===2}catch(e){return false}})()", timeout=15000)
+    check(PL(pg,"emp(empSel).ruc")==RUC2, "Planillas toma la empresa 2 al seleccionarla en la suite (recarga una vez)")
+    pg.evaluate("A.setEmp('%s')" % RUC); pg.wait_for_timeout(700)
+    check(PL(pg,"emp(empSel).ruc")==RUC, "al volver a la empresa 1, Planillas la sigue en tiempo real")
+    check(PL(pg,"JSON.stringify(datosBoleta(S.trabajadores[0],calcMes(S.trabajadores[0],{},perSel)).E.direccion)")=='"JR. PRIMERA 456"', "la boleta de la empresa 1 lleva su dirección")
+    PL(pg,"S.trabajadores.push({id:'w-demo-2',empresaId:S.empresas.find(e=>e.ruc==='%s').id,dni:'87654321',nombres:'LUIS',apellidos:'DOS',sueldo:1500,pension:'ONP',salud:'ESSALUD',activo:true,fechaIngreso:'2026-01-01',conceptos:[],sueldoHist:[]})" % RUC2)
+    bol = json.loads(PL(pg,"(()=>{const w=S.trabajadores.find(x=>x.id==='w-demo-2');const E=datosBoleta(w,calcMes(w,{},perSel)).E;return JSON.stringify({r:E.razon,u:E.ruc,d:dirEmp(E),b:E.rubro})})()"))
+    check(bol["r"]=="SEGUNDA SAC" and bol["u"]==RUC2 and "AV. SEGUNDA 123" in bol["d"] and "TRUJILLO" in bol["d"] and bol["b"]=="COMERCIO", "la boleta toma razón social, RUC, dirección y rubro de su empresa")
+    PL(pg,"S.trabajadores=S.trabajadores.filter(x=>x.id!=='w-demo-2')")
+
     # ---- Vacaciones: devengo, saldo y valorización ----
     PL(pg,"go('vacaciones')"); pg.wait_for_timeout(600)
     check("Vacaciones – saldo por trabajador" in PL(pg,"document.getElementById('main').innerText"), "existe la pestaña Vacaciones")

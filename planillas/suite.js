@@ -78,11 +78,18 @@
   };
 
   /* ---- arranque ---- */
-  function rucActivo() { try { var p = window.parent; return p.DB && p.DB.activa || null; } catch (e) { return null; } }
+  /* «DB» es una variable de script de la suite (no cuelga de window): se lee con eval en su ámbito global */
+  function rucActivo() { try { return window.parent.eval('DB.activa') || null; } catch (e) { return null; } }
   window.PL_sync = function () {          /* la suite lo llama al abrir la pestaña o cambiar de empresa */
     if (typeof S === 'undefined' || !S || !S.empresas) return;
     var r = rucActivo(), e = S.empresas.find(function (x) { return x.ruc === r; }), cambio = false;
-    if (e && e.id !== empSel) { empSel = e.id; cambio = true; }
+    if (e) { if (e.id !== empSel) { empSel = e.id; cambio = true; } }
+    else if (empSel) { empSel = ''; cambio = true; }          /* la empresa activa no está en Planillas: no se deja la anterior */
+    if (cambio) {                                              /* sin datos residuales de la empresa anterior */
+      try { benW = ''; } catch (x) { /* sin variable */ }
+      try { if (typeof closeDlg === 'function') closeDlg(); } catch (x) { /* sin diálogo */ }
+      try { localStorage.setItem(LS + '-emp', empSel); } catch (x) { /* sin almacenamiento */ }
+    }
     if (aplicarPer()) cambio = true;
     if (cambio) { try { render(); } catch (x) { /* aún no listo */ } }
   };
@@ -140,7 +147,7 @@
       await enter(Cloud.user || { id: '', email: '' });
       var r = rucActivo(), e = S.empresas.find(function (x) { return x.ruc === r; });
       aplicarPer();
-      if (e) { empSel = e.id; }
+      empSel = e ? e.id : '';          /* nunca la última empresa guardada en este navegador */
       render();
       if (tab === 'empresas' && S.empresas.length) { /* respeta la pestaña */ }
     } catch (e) { document.getElementById('boot').innerHTML = '<div class="note" style="margin:30px">No se pudo iniciar Planillas PRo: ' + (e.message || e) + '</div>'; }
