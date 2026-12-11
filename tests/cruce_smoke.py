@@ -45,7 +45,7 @@ with sync_playwright() as p:
     pg.set_input_files("#cx_compras_sire", str(sr)); pg.click("button[onclick=\"Cruce.cargar('compras','sire')\"]")
     pg.wait_for_function("(document.body.innerText.match(/Quitar/g)||[]).length>=2")
     check(True, "ERP (PLE) y SIRE cargados")
-    pg.evaluate("A.tab('cruce')"); pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Con diferencias")
+    pg.evaluate("A.setPer('2026-10')"); pg.evaluate("A.tab('cruce')"); pg.click("#view button:text-is('Conciliación')"); pg.wait_for_selector("text=Con diferencias")
     txt = pg.inner_text("#view")
     check("Coincide (1)" in txt and "Con diferencias (1)" in txt and "Solo en ERP (2)" in txt and "Solo en SIRE (1)" in txt, "cruce: 1 coincide, 1 con diferencias, 2 solo ERP, 1 solo SIRE")
     pg.fill("#view table input", "revisar con el proveedor"); pg.press("#view table input", "Tab"); pg.wait_for_timeout(300)
@@ -102,7 +102,7 @@ with sync_playwright() as p:
     H4 = "Fecha de Emisión|Tipo de Comprobante|Número|Estado|Tipo Doc. Emisor|Nro. Doc. Emisor|Apellidos y Nombres|Tipo de Renta|Gratuito|Descripción|Observación|Moneda|Renta Bruta|Impuesto a la Renta|Renta Neta|Neto Pendiente de Pago|"
     t4 = Path(tempfile.mkdtemp()) / "rhe.txt"
     t4.write_text("\r\n".join([H4, "05/10/2026|RHE|E001-61|NO ANULADO|1|10100000001|PERSONA UNO|Trabajo|NO|Servicio|-|SOLES|2000.00|160.00|1840.00|0.00|", "10/10/2026|RHE|E001-62|NO ANULADO|1|10100000002|PERSONA DOS|Trabajo|NO|Asesoría|-|SOLES|1500.00|0.00|1500.00|1500.00|"]), encoding="utf-8")
-    pg.evaluate("A.tab('r4')"); pg.wait_for_selector("#r4F")
+    pg.evaluate("A.setPer('2026-11')"); pg.evaluate("A.tab('r4')"); pg.wait_for_selector("#r4F")
     pg.set_input_files("#r4F", str(t4)); pg.click("button[onclick=\"Renta4.cargar()\"]"); pg.wait_for_selector("text=Retención del mes")
     pg.evaluate("Renta4.setVista('todos')"); pg.wait_for_timeout(200)
     check("Sugerido" in pg.inner_text("#view"), "Renta 4.ª: sugiere el pago que figura en el TXT")

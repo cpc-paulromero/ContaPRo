@@ -185,5 +185,12 @@ with sync_playwright() as p:
     pg.evaluate("A.tab('detr')"); check("Detracciones" in pg.inner_text("#subtabs") and "Renta 4.ª categoría" in pg.inner_text("#subtabs"), "Impuestos agrupa Detracciones y Renta 4.ª")
     pg.evaluate("A.tab('emp')"); st = pg.inner_text("#subtabs")
     check(all(x in st for x in ["Empresas","Plan contable y reglas","Datos maestros","Respaldo"]), "Ajustes agrupa empresas, plan, maestros, configuración y respaldo")
+    # 10) un solo período para toda la suite
+    pg.evaluate("A.setPer('2026-07')"); pg.evaluate("A.tab('ventas')"); pg.wait_for_selector("#cardCopiar_ventas")
+    check(pg.evaluate("document.getElementById('cpPer_ventas').value")=="202607" and "sin SIRE cargado" in pg.inner_text("#cardCopiar_ventas"), "Ventas: el selector del SIRE sigue al encabezado aunque ese mes no tenga SIRE")
+    pg.select_option("#cpPer_ventas", "202610"); pg.wait_for_timeout(300)
+    check(pg.evaluate("document.getElementById('perG').value")=="2026-10", "Ventas: cambiar el selector del SIRE cambia el período del encabezado")
+    pg.evaluate("A.setPer('2026-07')"); pg.evaluate("A.tab('cruceV')"); pg.wait_for_timeout(500)
+    check("07/2026" in pg.inner_text("#view") and "no tiene el ERP y el SIRE" in pg.inner_text("#view"), "Cruce de Ventas muestra el período del encabezado")
     check(not errores, "sin errores de JavaScript: " + "; ".join(errores[:2]))
 print("\nFALLOS:", len(fallos)); sys.exit(1 if fallos else 0)

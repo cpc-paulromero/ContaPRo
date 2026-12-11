@@ -931,7 +931,7 @@ function vProveedores(){
 
 /* ----- vistas ----- */
 const modoRadios=n=>`<div><label>Si ya hay datos en ese período</label><label style="font-weight:400;display:flex;gap:5px;align-items:center"><input type="radio" name="${n}" value="sumar" checked> Sumar (acumula y fusiona duplicados)</label><label style="font-weight:400;display:flex;gap:5px;align-items:center"><input type="radio" name="${n}" value="reemplazar"> Reemplazar lo guardado de ese período</label></div>`;
-const perDef=()=>{const h=new Date();return P?[P.anio,P.mes]:[h.getFullYear(),h.getMonth()||12];};
+const perDef=()=>perAM();   /* siempre el período único del encabezado */
 const selPer=(p)=>{const [a,m]=perDef();return `<div><label>Ejercicio</label><input type="number" id="${p}Anio" value="${a}" style="width:90px"></div><div><label>Mes</label><select id="${p}Mes">${MESES.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${pad(i+1,2)} · ${x}</option>`).join('')}</select></div>`;};
 /* ================= SIRE → Registro (copia opcional) y regla de exportación a ContaSis ================= */
 let _erpMemo={k:'',s:null};
@@ -951,8 +951,9 @@ function cardCopiarSire(mod){
   if(!Cruce.almacen.asegurar())return h+`<p class="muted small">Cargando el SIRE guardado…</p></div>`;
   const cs=Cruce.almacen.cargas(mod,'sire').sort((a,b)=>a.periodo<b.periodo?1:-1);
   if(!cs.length)return h+`<div class="msg m-info">No hay SIRE de ${T.toLowerCase()} cargado en <b>Fuentes</b>. (Si lo sincronizaste con la API antes de este cambio, ya está en el Registro: en Fuentes puedes usarlo también como fuente SIRE.)</div></div>`;
-  h+=`<div class="row"><div style="min-width:0;max-width:100%"><label>Período del SIRE</label><select id="cpPer_${mod}" style="max-width:100%;width:100%">`+cs.map(c=>{const a=+c.periodo.slice(0,4),m=+c.periodo.slice(4),b=baseDe(e,a,m);
-    return `<option value="${c.periodo}" ${c.periodo===PER.replace('-','')?'selected':''}>${mesLabel(a,m)} · ${c.rows.length} comprobantes en el SIRE · ${b?b[mod].length:0} ya en el Registro</option>`;}).join('')+`</select></div>
+  const pg=PER.replace('-',''),ops=cs.map(c=>c.periodo);if(!ops.includes(pg))ops.unshift(pg);   /* el período del encabezado siempre aparece y queda seleccionado */
+  h+=`<div class="row"><div style="min-width:0;max-width:100%"><label>Período del SIRE <span class="muted small">(sigue al período del encabezado)</span></label><select id="cpPer_${mod}" style="max-width:100%;width:100%" onchange="A.setPer(this.value.slice(0,4)+'-'+this.value.slice(4))">`+ops.map(per=>{const a=+per.slice(0,4),m=+per.slice(4),b=baseDe(e,a,m),c=cs.find(x=>x.periodo===per);
+    return `<option value="${per}" ${per===pg?'selected':''}>${mesLabel(a,m)} · ${c?c.rows.length+' comprobantes en el SIRE':'sin SIRE cargado'} · ${b?b[mod].length:0} ya en el Registro</option>`;}).join('')+`</select></div>
    <button class="b p" onclick="A.copiarSire('${mod}')">Copiar comprobantes del SIRE al Registro de ${T}</button></div></div>`;
   return h;
 }
