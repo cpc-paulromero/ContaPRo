@@ -890,10 +890,22 @@ function descartarComps(cs){
   P.totalTxt=P.comps.reduce((s,c)=>s+c.v.total,0);
   marcaBase(e,P.anio,P.mes);save();aplicarXml();
 }
+/* re-dibuja conservando la lista de proveedores desplegada y en el mismo lugar de la pantalla */
+function renderKeep(){
+  const ids=['detProv','detElim'],ant={};
+  ids.forEach(i=>{const d=document.getElementById(i);if(d){const sc=d.querySelector('.scroll,.tw');ant[i]={top:d.getBoundingClientRect().top,st:sc?sc.scrollTop:0};}});
+  const wx=window.scrollX,wy=window.scrollY,vw=$('#view'),alto=vw.offsetHeight;
+  render();
+  vw.style.minHeight=alto+'px';   /* la página no se acorta al eliminar: así el navegador no mueve la pantalla; se libera en el próximo render normal */
+  window.scrollTo(wx,wy);
+  ids.forEach(i=>{const d=document.getElementById(i),a=ant[i];if(!d||!a)return;const sc=d.querySelector('.scroll,.tw');if(sc)sc.scrollTop=a.st;});
+  const d=document.getElementById('detProv')||document.getElementById('detElim'),a=d&&ant[d.id];
+  if(a){const dy=d.getBoundingClientRect().top-a.top;if(Math.abs(dy)>1)window.scrollBy(0,dy);}   /* ancla: el encabezado de la lista no se mueve en pantalla */
+}
 A.delComp=async id=>{
   const c=P.comps.find(x=>x.id===id);if(!c)return;
   if(!(await ask(`¿Eliminar el comprobante ${c.tipo} ${c.serie}-${c.nro} de ${c.rs} (S/ ${fmt(c.v.total)}) del período ${mesLabel(P.anio,P.mes)}?\n\nSe quita del registro y de la memoria. Si vuelves a cargar el mismo archivo, no reaparecerá. Puedes restaurarlo desde “Eliminados del período”.`,'Eliminar')))return;
-  descartarComps([c]);render();toast('Comprobante eliminado.');
+  descartarComps([c]);renderKeep();toast('Comprobante eliminado.');
 };
 A.selTog=(id,on)=>{if(on)A.sel.add(id);else A.sel.delete(id);updSel();};
 A.selAll=on=>{document.querySelectorAll('.ck').forEach(x=>{x.checked=on;});P.comps.forEach(c=>{if(on)A.sel.add(c.id);else A.sel.delete(c.id);});updSel();};
@@ -901,13 +913,13 @@ function updSel(){const b=document.getElementById('btnDelSel');if(b){b.textConte
 A.delSel=async()=>{
   const cs=P.comps.filter(c=>A.sel.has(c.id));if(!cs.length)return;
   if(!(await ask(`¿Eliminar ${cs.length} comprobante(s) seleccionados por S/ ${fmt(cs.reduce((s,c)=>s+c.v.total,0))} del período ${mesLabel(P.anio,P.mes)}?\n\nSe quitan del registro y de la memoria, y no reaparecerán si recargas el archivo.`,'Eliminar '+cs.length)))return;
-  descartarComps(cs);render();toast(cs.length+' comprobante(s) eliminados.');
+  descartarComps(cs);renderKeep();toast(cs.length+' comprobante(s) eliminados.');
 };
 A.delProv=async ruc=>{
   const cs=P.comps.filter(c=>c.ruc===ruc);if(!cs.length)return;
   if(!(await ask(`¿Eliminar al proveedor ${cs[0].rs} (${ruc})?\n\nTiene ${cs.length} comprobante(s) en ${mesLabel(P.anio,P.mes)} por S/ ${fmt(cs.reduce((s,c)=>s+c.v.total,0))}. Se eliminarán todos y el proveedor no volverá a entrar a este período al recargar archivos.`,'Eliminar proveedor y sus '+cs.length)))return;
   const b=baseDe(emp(),P.anio,P.mes,true);b.provDesc=b.provDesc||{};b.provDesc[ruc]=cs[0].rs;
-  descartarComps(cs);render();toast(`Proveedor eliminado con sus ${cs.length} comprobante(s).`);
+  descartarComps(cs);renderKeep();toast(`Proveedor eliminado con sus ${cs.length} comprobante(s).`);
 };
 A.restDesc=(k)=>{const b=baseDe(emp(),P.anio,P.mes);const d=b&&b.descartes&&b.descartes[k];if(!d)return;
   if(d.row)b.compras.push(d.row);delete b.descartes[k];
@@ -919,11 +931,11 @@ A.restProv=ruc=>{const b=baseDe(emp(),P.anio,P.mes);if(!b)return;
 function vProveedores(){
   const g=new Map();for(const c of P.comps){const x=g.get(c.ruc)||{ruc:c.ruc,rs:c.rs,n:0,t:0};x.n++;x.t+=c.v.total;g.set(c.ruc,x);}
   const b=baseDe(emp(),P.anio,P.mes);const ds=b&&b.descartes?Object.entries(b.descartes):[];
-  let h=`<div class="card"><details ${g.size&&g.size<=12?'open':''}><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Proveedores del período (${g.size})</summary>
+  let h=`<div class="card"><details id="detProv" ${(A.provOpen==null?(g.size&&g.size<=12):A.provOpen)?'open':''} ontoggle="A.provOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Proveedores del período (${g.size})</summary>
    <p class="muted small">Elimina un proveedor completo si no corresponde al giro del negocio o no se considerará en este período: se eliminan todos sus comprobantes y los totales se recalculan al instante.</p>
    <div class="scroll"><table><tr><th>RUC</th><th>Proveedor</th><th class="n">Comprobantes</th><th class="n">Total</th><th></th></tr>`+
    [...g.values()].sort((a,b2)=>b2.t-a.t).map(x=>`<tr><td>${esc(x.ruc)}</td><td>${esc(x.rs)}</td><td class="n">${x.n}</td><td class="n">${fmt(x.t)}</td><td><button class="b d" style="padding:2px 8px" onclick="A.delProv('${esc(x.ruc)}')">Eliminar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
-  if(ds.length)h+=`<div class="card"><details><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Eliminados del período (${ds.length})</summary>
+  if(ds.length)h+=`<div class="card"><details id="detElim" ${A.elimOpen?'open':''} ontoggle="A.elimOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Eliminados del período (${ds.length})</summary>
    <p class="muted small">No se incluyen en el registro ni en el Excel, y no reaparecen al recargar archivos. Puedes restaurarlos.</p><div class="scroll"><table><tr><th>Comprobante</th><th>Proveedor</th><th class="n">Total</th><th></th></tr>`+
    ds.map(([k,d])=>`<tr><td>${esc(d.tipo)} ${esc(d.serie)}-${esc(d.nro)}</td><td>${esc(d.rs)}<div class="small muted">${esc(d.ruc)}</div></td><td class="n">${fmt(d.total)}</td><td><button class="b" style="padding:2px 8px" onclick="A.restDesc('${esc(k)}')">Restaurar</button> <button class="b" style="padding:2px 8px" onclick="A.restProv('${esc(d.ruc)}')">Restaurar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
   return h;
@@ -1613,7 +1625,8 @@ const TABS=GROUPS.flatMap(g=>g[2]);
 const grupoDe=t=>GROUPS.find(g=>g[2].some(x=>x[0]===t))||GROUPS[0];
 let RENDER_EMP;
 function render(){
-  if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
+  {const vw0=document.getElementById('view');if(vw0)vw0.style.minHeight='';}
+  if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;A.provOpen=null;A.elimOpen=false;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   {const g0=grupoDe(TAB),ns=sscoComps().filter(c=>!c.sscoReinc).length;
    $('#tabs').innerHTML=GROUPS.map(g=>`<button class="${g===g0?'on':''}" ${g[0]==='compras'&&ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${g[2][0][0]}')">${g[1]}${g[0]==='compras'&&ns?' ('+ns+')':''}</button>`).join('');
    $('#subtabs').className=g0[2].length>1?'sub':'';
