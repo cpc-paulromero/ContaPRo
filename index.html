@@ -1072,16 +1072,19 @@ function vSunat(mod){
   const cg=o=>Cruce.almacen.cargas(mod,o).find(x=>x.periodo===pg);
   /* Compras: la fuente por defecto es la pestaña «2 · Revisar y exportar» (P.comps vigentes), para que lo eliminado allí no aparezca aquí */
   const revOk=mod==='compras'&&P&&pad(P.anio,4)+pad(P.mes,2)===pg&&window.Concil;
-  const revCarga=()=>{const s=x=>x/100;return {fileName:P.archivo||'',rows:P.comps.map(c=>Concil.mkRec('compras',{tipo:c.tipo,serie:c.serie,numero:c.nro,fecha:dmy(c.fecha),tdoc:c.tdoc,ndoc:c.ruc,nombre:c.rs,moneda:c.moneda,tc:c.tc,
+  const revCarga=()=>{const s=x=>x/100;return {fileName:P.archivo||'',rows:P.comps.filter(c=>c.incluir===true).map(c=>Concil.mkRec('compras',{cuo:c.cuo||'',clasif:c.clasif||'',relTipo:c.mod?c.mod.tipo:'',relSerie:c.mod?(c.mod.serie6||''):'',relNum:c.mod?(c.mod.nro13||''):'',relFecha:c.mod&&c.mod.fecha?dmy(c.mod.fecha):'',tipo:c.tipo,serie:c.serie,numero:c.nro,fecha:dmy(c.fecha),tdoc:c.tdoc,ndoc:c.ruc,nombre:c.rs,moneda:c.moneda,tc:c.tc,
     biDG:s(c.v.bi),igvDG:s(c.v.igv),biDGNG:s(c.v.bi2),igvDGNG:s(c.v.igv2),biDNG:s(c.v.bi3),igvDNG:s(c.v.igv3),noGrav:s(c.v.ng),isc:s(c.v.isc),icbper:s(c.v.icb),otros:s(c.v.otros),total:s(c.v.total)}))};};
   const modo=A.sunatFuente;
   const orig=(modo==='rev'||(modo==='auto'&&revOk))&&revOk?'rev':modo==='sire'?'sire':modo==='erp'?'erp':(cg('erp')?'erp':'sire');
   const c=orig==='rev'?revCarga():cg(orig);
   const nomF={rev:'Pestaña «2 · Revisar y exportar»',erp:'Registro de ContaSis',sire:'SIRE'}[orig];
+  const revInfo=revOk?(()=>{const n=P.comps.length,inc=P.comps.filter(x=>x.incluir===true).length,pen=P.comps.filter(x=>x.incluir===null).length,exc=n-inc-pen;return {inc,pen,exc};})():null;
   let h=`<div class="card"><h2>Registro de ${T} — vista SUNAT (PLE ${F}) · ${mm}</h2>
    <p class="muted small">Solo lectura: muestra el Registro de ${T} del período de trabajo en el orden de columnas del formato ${F}. No cambia ContaSis ni la exportación. El número sobre cada columna es su posición en el formato; las que la app no guarda no se muestran.</p>
    <div class="row"><div><label>Fuente</label><select onchange="A.setSunatFuente(this.value)"><option value="auto" ${A.sunatFuente==='auto'?'selected':''}>Automática (${mod==='compras'?'revisión abierta; si no, ':''}ContaSis y, si no hay, SIRE)</option>${mod==='compras'?`<option value="rev" ${A.sunatFuente==='rev'?'selected':''}>Revisión (pestaña 2 · Revisar y exportar)</option>`:''}<option value="erp" ${A.sunatFuente==='erp'?'selected':''}>Registro de ContaSis</option><option value="sire" ${A.sunatFuente==='sire'?'selected':''}>SIRE (${mod==='compras'?'RCE':'RVIE'})</option></select></div></div></div>`;
   if(!c||!c.rows.length)return h+`<div class="card"><div class="msg m-warn">No hay ${orig==='rev'?'período abierto en la revisión':orig==='erp'?'registro de ContaSis':'SIRE'} de ${T.toLowerCase()} para ${mm}. ${orig==='rev'?'Abre el período en <b>2 · Revisar y exportar</b>.':'Cárgalo en <b>Fuentes</b>.'}</div></div>`;
+  if(revInfo&&orig!=='rev')h+=`<div class="msg m-warn">Tienes una revisión abierta en la pestaña 2 con correcciones, pero aquí estás viendo <b>${nomF}</b>. Elige la fuente <b>Automática</b> o <b>Pestaña 2</b> para ver lo corregido.</div>`;
+  if(revInfo&&orig==='rev'&&(revInfo.pen||revInfo.exc))h+=`<div class="msg m-info">Solo se muestran los comprobantes <b>incluidos</b> en la revisión (${revInfo.inc}). ${revInfo.pen?revInfo.pen+' esperan tu decisión; ':''}${revInfo.exc?revInfo.exc+' excluido(s).':''}</div>`;
   const cols=VistaSunat.COLS[mod],filas=VistaSunat.filas(mod,c.rows,pg),tot=VistaSunat.totales(mod,filas),n2=x=>fmt(Math.round(x*100));
   h+=`<div class="card"><div class="small muted" style="margin-bottom:6px">${nomF} · ${esc(c.fileName||'')} · ${c.rows.length} comprobantes${mod==='ventas'?' · los descuentos y el IVAP ya vienen sumados en Base e IGV':''}</div>
    <div class="scroll" style="max-height:560px"><table id="tblSunat_${mod}"><tr>${cols.map(([nc,t,,ty])=>`<th class="${ty==='n'?'n':''}" title="Columna ${nc} del PLE ${F}"><span class="small muted">${nc}</span><br>${esc(t)}</th>`).join('')}</tr>`+
