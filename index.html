@@ -919,7 +919,20 @@ A.delProv=async ruc=>{
   const cs=P.comps.filter(c=>c.ruc===ruc);if(!cs.length)return;
   if(!(await ask(`¿Eliminar al proveedor ${cs[0].rs} (${ruc})?\n\nTiene ${cs.length} comprobante(s) en ${mesLabel(P.anio,P.mes)} por S/ ${fmt(cs.reduce((s,c)=>s+c.v.total,0))}. Se eliminarán todos y el proveedor no volverá a entrar a este período al recargar archivos.`,'Eliminar proveedor y sus '+cs.length)))return;
   const b=baseDe(emp(),P.anio,P.mes,true);b.provDesc=b.provDesc||{};b.provDesc[ruc]=cs[0].rs;
-  descartarComps(cs);renderKeep();toast(`Proveedor eliminado con sus ${cs.length} comprobante(s).`);
+  A.selProv.delete(ruc);descartarComps(cs);renderKeep();toast(`Proveedor eliminado con sus ${cs.length} comprobante(s).`);
+};
+A.selProv=new Set();
+A.provTog=(ruc,on)=>{if(on)A.selProv.add(ruc);else A.selProv.delete(ruc);updSelProv();};
+A.provAll=on=>{document.querySelectorAll('.ckp').forEach(x=>{x.checked=on;});P.comps.forEach(c=>{if(on)A.selProv.add(c.ruc);else A.selProv.delete(c.ruc);});updSelProv();};
+function updSelProv(){const b=document.getElementById('btnDelProvSel');if(b){b.textContent=`Eliminar proveedores seleccionados (${A.selProv.size})`;b.disabled=!A.selProv.size;}
+  const a=document.getElementById('ckProvAll');if(a){const n=new Set(P.comps.map(c=>c.ruc)).size;a.checked=n>0&&A.selProv.size===n;}}
+A.delProvSel=async()=>{
+  const rucs=new Set([...A.selProv].filter(r=>P.comps.some(c=>c.ruc===r)));if(!rucs.size)return;
+  const cs=P.comps.filter(c=>rucs.has(c.ruc));
+  if(!(await ask(`¿Eliminar ${rucs.size} proveedor(es) seleccionados?\n\nTienen ${cs.length} comprobante(s) en ${mesLabel(P.anio,P.mes)} por S/ ${fmt(cs.reduce((s,c)=>s+c.v.total,0))}. Se eliminarán todos y esos proveedores no volverán a entrar a este período al recargar archivos. Puedes restaurarlos desde “Eliminados del período”.`,'Eliminar '+rucs.size+' proveedor(es)')))return;
+  const b=baseDe(emp(),P.anio,P.mes,true);b.provDesc=b.provDesc||{};
+  rucs.forEach(r=>{b.provDesc[r]=cs.find(c=>c.ruc===r).rs;A.selProv.delete(r);});
+  descartarComps(cs);renderKeep();toast(`${rucs.size} proveedor(es) eliminados con sus ${cs.length} comprobante(s).`);
 };
 A.restDesc=(k)=>{const b=baseDe(emp(),P.anio,P.mes);const d=b&&b.descartes&&b.descartes[k];if(!d)return;
   if(d.row)b.compras.push(d.row);delete b.descartes[k];
@@ -933,8 +946,8 @@ function vProveedores(){
   const b=baseDe(emp(),P.anio,P.mes);const ds=b&&b.descartes?Object.entries(b.descartes):[];
   let h=`<div class="card"><details id="detProv" ${(A.provOpen==null?(g.size&&g.size<=12):A.provOpen)?'open':''} ontoggle="A.provOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Proveedores del período (${g.size})</summary>
    <p class="muted small">Elimina un proveedor completo si no corresponde al giro del negocio o no se considerará en este período: se eliminan todos sus comprobantes y los totales se recalculan al instante.</p>
-   <div class="scroll"><table><tr><th>RUC</th><th>Proveedor</th><th class="n">Comprobantes</th><th class="n">Total</th><th></th></tr>`+
-   [...g.values()].sort((a,b2)=>b2.t-a.t).map(x=>`<tr><td>${esc(x.ruc)}</td><td>${esc(x.rs)}</td><td class="n">${x.n}</td><td class="n">${fmt(x.t)}</td><td><button class="b d" style="padding:2px 8px" onclick="A.delProv('${esc(x.ruc)}')">Eliminar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
+   <p style="margin:8px 0"><button id="btnDelProvSel" class="b d" onclick="A.delProvSel()" ${A.selProv.size?'':'disabled'}>Eliminar proveedores seleccionados (${A.selProv.size})</button></p><div class="scroll"><table><tr><th><input type="checkbox" id="ckProvAll" title="Seleccionar todos" onchange="A.provAll(this.checked)"></th><th>RUC</th><th>Proveedor</th><th class="n">Comprobantes</th><th class="n">Total</th><th></th></tr>`+
+   [...g.values()].sort((a,b2)=>b2.t-a.t).map(x=>`<tr><td><input type="checkbox" class="ckp" ${A.selProv.has(x.ruc)?'checked':''} onchange="A.provTog('${esc(x.ruc)}',this.checked)"></td><td>${esc(x.ruc)}</td><td>${esc(x.rs)}</td><td class="n">${x.n}</td><td class="n">${fmt(x.t)}</td><td><button class="b d" style="padding:2px 8px" onclick="A.delProv('${esc(x.ruc)}')">Eliminar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
   if(ds.length)h+=`<div class="card"><details id="detElim" ${A.elimOpen?'open':''} ontoggle="A.elimOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Eliminados del período (${ds.length})</summary>
    <p class="muted small">No se incluyen en el registro ni en el Excel, y no reaparecen al recargar archivos. Puedes restaurarlos.</p><div class="scroll"><table><tr><th>Comprobante</th><th>Proveedor</th><th class="n">Total</th><th></th></tr>`+
    ds.map(([k,d])=>`<tr><td>${esc(d.tipo)} ${esc(d.serie)}-${esc(d.nro)}</td><td>${esc(d.rs)}<div class="small muted">${esc(d.ruc)}</div></td><td class="n">${fmt(d.total)}</td><td><button class="b" style="padding:2px 8px" onclick="A.restDesc('${esc(k)}')">Restaurar</button> <button class="b" style="padding:2px 8px" onclick="A.restProv('${esc(d.ruc)}')">Restaurar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
@@ -1626,7 +1639,7 @@ const grupoDe=t=>GROUPS.find(g=>g[2].some(x=>x[0]===t))||GROUPS[0];
 let RENDER_EMP;
 function render(){
   {const vw0=document.getElementById('view');if(vw0)vw0.style.minHeight='';}
-  if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;A.provOpen=null;A.elimOpen=false;P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
+  if(RENDER_EMP!==DB.activa){RENDER_EMP=DB.activa;A.provOpen=null;A.elimOpen=false;A.selProv=new Set();P=null;XML={items:[],pdfs:[],errores:[],leidos:0,res:null};A.rep=null;A.repC=null;A.vv=null;A.ver=null;A.sel=new Set();}
   {const g0=grupoDe(TAB),ns=sscoComps().filter(c=>!c.sscoReinc).length;
    $('#tabs').innerHTML=GROUPS.map(g=>`<button class="${g===g0?'on':''}" ${g[0]==='compras'&&ns?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${g[2][0][0]}')">${g[1]}${g[0]==='compras'&&ns?' ('+ns+')':''}</button>`).join('');
    $('#subtabs').className=g0[2].length>1?'sub':'';
