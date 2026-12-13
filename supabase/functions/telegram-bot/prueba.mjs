@@ -30,7 +30,7 @@ const deps = () => ({
 const msg = (text, chat = 7) => ({ message: { message_id: 1, chat: { id: chat }, text } });
 const clic = (data, chat = 7) => ({ callback_query: { id: 'cb1', data, message: { message_id: 55, chat: { id: chat } } } });
 const run = async (u) => { out = []; ed = []; cb = []; const r = await manejar(u, deps(), '7'); return r; };
-const botones = (s) => s.teclado.flat().map((b) => b.callback_data);
+const botones = (s) => s.teclado.flat().map((b) => b.callback_data).filter(Boolean);
 const todos64 = (s) => s.teclado.flat().every((b) => new TextEncoder().encode(b.callback_data).length <= 64 && b.text.length > 0);
 
 // seguridad
@@ -61,11 +61,14 @@ console.log('--- DETALLE ---\n' + det.texto.replace(/<[^>]+>/g, '') + '\nBOTONES
 assert.ok(det.texto.includes('063-006-1528099') && det.texto.includes('Buzón SOL') && !det.texto.includes('\n\n\n') && botones(det).includes('l:' + A[0].id));
 // marcar leída
 assert.equal(await run(clic('l:' + A[0].id)), 'leida'); assert.equal(A[0].leida, true); assert.ok(!botones(ed[0][1]).some((x) => x.startsWith('l:'))); assert.equal(cb[0][1], 'Marcada como leída');
-// con texto: extracto, plazo del texto, texto en el detalle, y botón para marcar como no leída
-A[2].texto = 'Estimada/o Contribuyente, le comunicamos que tiene una deuda. Debe pagar hasta el 20/12/2026 <urgente> & ya.'; A[2].extracto = 'Le comunicamos que tiene una deuda.'; A[2].plazo = '2026-12-20'; A[2].adjuntos = ['Reporte.pdf'];
-await run(clic('d:' + A[2].id)); assert.ok(ed[0][1].texto.includes('Texto del mensaje') && ed[0][1].texto.includes('&lt;urgente&gt; &amp; ya') && ed[0][1].texto.includes('20/12/2026') && ed[0][1].texto.includes('Reporte.pdf'));
-assert.ok(ed[0][1].texto.includes('<blockquote expandable>') && ed[0][1].texto.length < 4096);
-A[2].texto = 'x'.repeat(9000); await run(clic('d:' + A[2].id)); assert.ok(ed[0][1].texto.length < 4096 && ed[0][1].texto.includes('continúa en el Buzón SOL'));
+// con texto: Telegram NUNCA muestra el texto completo, el extracto del cuerpo ni nombres de adjuntos; solo título, resumen por reglas y el plazo
+A[2].texto = 'Estimada/o Contribuyente, le comunicamos que tiene una deuda. Debe pagar hasta el 20/12/2026 <urgente> & ya. CONTENIDO-SECRETO'; A[2].extracto = 'EXTRACTO-SECRETO del cuerpo.'; A[2].plazo = '2026-12-20'; A[2].adjuntos = ['Reporte-secreto.pdf'];
+await run(clic('d:' + A[2].id)); const detTg = ed[0][1].texto;
+assert.ok(detTg.includes('20/12/2026') && detTg.includes('no se envían por Telegram') && detTg.length < 4096);
+for (const prohibido of ['CONTENIDO-SECRETO', 'EXTRACTO-SECRETO', 'Reporte-secreto', 'Texto del mensaje', 'Adjuntos', '<blockquote']) assert.ok(!detTg.includes(prohibido), 'no debe aparecer: ' + prohibido);
+assert.ok(ed[0][1].teclado.flat().some((b) => b.url && b.url.includes('sunat.gob.pe')));
+await run(clic('e:' + E[0].ruc + ':r:0')); for (const prohibido of ['CONTENIDO-SECRETO', 'EXTRACTO-SECRETO', 'Reporte-secreto']) assert.ok(!ed[0][1].texto.includes(prohibido), 'la lista no debe mostrar: ' + prohibido);
+A[2].adjuntos = null;
 A[2].texto = null; A[2].extracto = null; A[2].plazo = null;
 assert.equal(await run(clic('l:' + A[2].id)), 'leida'); assert.equal(A[2].leida, true); assert.ok(botones(ed[0][1]).includes('u:' + A[2].id));
 assert.equal(await run(clic('u:' + A[2].id)), 'no-leida'); assert.equal(A[2].leida, false); assert.equal(cb[0][1], 'Marcada como no leída'); assert.ok(botones(ed[0][1]).includes('l:' + A[2].id));

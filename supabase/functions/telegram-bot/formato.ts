@@ -8,7 +8,7 @@ export type Alerta = {
   texto?: string | null; extracto?: string | null; plazo_texto?: string | null; adjuntos?: string[] | null;
 };
 export type Empresa = { id: string; ruc: string; razon_social: string; conCredenciales: boolean; sinLeer: number };
-export type Boton = { text: string; callback_data: string };
+export type Boton = { text: string; callback_data?: string; url?: string };
 export type Teclado = Boton[][];
 export type Salida = { texto: string; teclado: Teclado };
 
@@ -20,6 +20,8 @@ const corta = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…
 
 export function fechaLima(iso: string | null, conHora = false): string {
   if (!iso) return 'sin fecha';
+  const solo = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);      // fecha sin hora (p. ej. el plazo): se muestra tal cual, sin pasarla por zona horaria
+  if (solo) return `${solo[3]}/${solo[2]}/${solo[1]}`;
   const d = new Date(iso); if (isNaN(d.getTime())) return 'sin fecha';
   const o: Intl.DateTimeFormatOptions = { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', ...(conHora ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}) };
   return new Intl.DateTimeFormat('es-PE', o).format(d).replace(',', '');
@@ -80,7 +82,7 @@ export function ejecutivo(a: Alerta): Ejecutivo {
   const codigoSolo = /^NOTIFICACION\s+DE\w+\s+No/i.test(t);
   return {
     tipo: regla ? regla[1] : codigoSolo ? 'Notificación (solo código)' : corta(a.tipo_documento || t || 'Mensaje', 70),
-    trata: a.extracto ? a.extracto : regla ? regla[2] : codigoSolo ? 'SUNAT depositó un documento; el título solo trae su código y no dice de qué trata.' : a.bandeja === 'Notificaciones' ? 'Notificación de SUNAT con efecto legal desde su depósito.' : 'Mensaje de SUNAT; solo se conoce el título.',
+    trata: regla ? regla[2] : codigoSolo ? 'SUNAT depositó un documento; el título solo trae su código y no dice de qué trata.' : a.bandeja === 'Notificaciones' ? 'Notificación de SUNAT con efecto legal desde su depósito.' : 'Mensaje de SUNAT; solo se conoce el título.',
     accion: regla ? regla[3] : a.bandeja === 'Notificaciones' ? 'Abrirla en el Buzón SOL: las notificaciones surten efecto desde su depósito.' : 'Abrirlo en el Buzón SOL para ver el contenido.',
     tributo: tributo(t), periodo: periodo(t), numero: numeroDocumento(t),
   };
@@ -145,17 +147,17 @@ export function detalle(a: Alerta, emp: Empresa | undefined): Salida {
     e.numero ? `<b>N° de documento:</b> <code>${esc(e.numero)}</code>` : null,
     `<b>Fecha de la notificación:</b> ${fechaLima(a.fecha_notificacion, true)} (hora de Lima)`,
     `<b>Plazo:</b> ${a.plazo ? fechaLima(a.plazo) : a.plazo_texto ? esc(a.plazo_texto) + ' (según el mensaje)' : a.texto ? 'el mensaje no indica un plazo' : 'no figura en el título; revisarlo en el documento'}`,
-    a.adjuntos && a.adjuntos.length ? `<b>Adjuntos:</b> 📎 ${esc(a.adjuntos.slice(0, 4).join(', '))} (solo el nombre; ábrelos en el Buzón SOL)` : null,
     `<b>Qué conviene hacer:</b> ${esc(e.accion)}`,
     '',
-    a.texto ? `<b>Texto del mensaje:</b>\n<blockquote expandable>${esc(corta(a.texto, 2300))}${a.texto.length > 2300 ? '\n(continúa en el Buzón SOL)' : ''}</blockquote>` : '<i>El texto de este mensaje aún no se ha leído; se completa con la acción «cargar-textos» del agente.</i>',
+    '🔒 <i>Por seguridad, el texto completo y los documentos no se envían por Telegram: solo se ven en ContaPRo o en el Buzón SOL.</i>',
     '',
     `<b>Estado en ContaPRo:</b> ${a.leida ? 'leída' : '🆕 sin leer'} · Telegram ${a.telegram_enviado ? 'enviado' : 'pendiente'}`,
     `<b>Código interno:</b> <code>${esc(a.identificador)}</code>`,
     '',
-    `<i>El resumen se arma con reglas sobre el título y el texto (no es un resumen de IA). Para ver adjuntos y el documento original, ábrelo en el <a href="${URL_BUZON}">Buzón SOL</a>.</i>`,
+    `<i>El resumen se arma con reglas sobre el título (no es un resumen de IA). Para leer el mensaje y sus documentos, ábrelo en ContaPRo o en el <a href="${URL_BUZON}">Buzón SOL</a>.</i>`,
   ].filter((x) => x !== null) as string[];
   const tec: Teclado = [];
+  tec.push([{ text: '🔗 Abrir Buzón SOL', url: URL_BUZON }]);
   tec.push([a.leida ? { text: '↩ Marcar como no leída', callback_data: `u:${a.id}` } : { text: '✅ Marcar como leída', callback_data: `l:${a.id}` }]);
   tec.push([{ text: '⬅ Volver a la lista', callback_data: emp ? `e:${emp.ruc}:r:0` : 'm' }, { text: '🏢 Empresas', callback_data: 'm' }]);
   return { texto: f.join('\n'), teclado: tec };
