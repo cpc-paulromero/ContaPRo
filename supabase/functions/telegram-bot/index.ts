@@ -41,7 +41,10 @@ async function tg(metodo: string, cuerpo: Record<string, unknown>) {
 }
 // Marca visible en cada mensaje cuando la función apunta al proyecto de PRUEBAS (ycmvobhbnfrzofezteha), para no confundirlo con producción.
 const ES_PRUEBAS = URL_SB.includes('ycmvobhbnfrzofezteha');
-const marcado = (s: Salida) => ({ text: (ES_PRUEBAS ? '<b>🧪 PRUEBAS</b>\n' : '') + s.texto, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: s.teclado } });
+// Botón «Abrir en ContaPRo» en el detalle de cada alerta (solo producción, salvo que se defina CONTAPRO_URL).
+const URL_APP = (Deno.env.get('CONTAPRO_URL') ?? (ES_PRUEBAS ? '' : 'https://cpc-paulromero.github.io/ContaPRo/')).trim();
+const conteclado = (s: Salida) => (URL_APP && s.texto.includes('Código interno') ? [[{ text: '🖥 Abrir en ContaPRo', url: URL_APP }], ...s.teclado] : s.teclado);
+const marcado = (s: Salida) => ({ text: (ES_PRUEBAS ? '<b>🧪 PRUEBAS</b>\n' : '') + s.texto, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: conteclado(s) } });
 
 const COLS = 'id,empresa_id,identificador,tipo_documento,resumen,urgencia,plazo,fecha_notificacion,creada_en,leida,bandeja,telegram_enviado,texto,plazo_texto';
 
