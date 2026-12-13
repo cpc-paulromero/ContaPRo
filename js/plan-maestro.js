@@ -117,7 +117,7 @@
     const base = new Map(m.map((x) => [x[0], JSON.stringify(x)]));
     const off = aj.off.map((c) => m.find((x) => x[0] === c)).filter(Boolean);
     let h = `<div class="card"><h2>Plan de cuentas de ${E(e.nombre)}</h2>
-      <p class="muted small">Esta empresa parte del <b>Plan Contable Maestro</b> (versión ${DB.planM.ver}${DB.planM.fecha ? ' · ' + new Date(DB.planM.fecha).toLocaleDateString('es-PE') : ''}, ${m.length} cuentas). Lo que edites, agregues o desactives aquí vale <b>solo para esta empresa</b>: no cambia el maestro ni a las demás.</p>
+      <p class="muted small ayuda">Esta empresa parte del <b>Plan Contable Maestro</b> (versión ${DB.planM.ver}${DB.planM.fecha ? ' · ' + new Date(DB.planM.fecha).toLocaleDateString('es-PE') : ''}, ${m.length} cuentas). Lo que edites, agregues o desactives aquí vale <b>solo para esta empresa</b>: no cambia el maestro ni a las demás.</p>
       <div class="msg m-info">${e.plan.length} cuentas activas · ${r.modificadas} modificada(s) · ${r.propias} propia(s) · ${r.desactivadas} desactivada(s)<br>Por número de dígitos: ${Object.keys(dist).sort((a, b) => a - b).map((k) => `${k} dígitos: ${dist[k]}`).join(' · ')}</div>`;
     if (nov.hay) h += `<div class="msg m-warn">El maestro tiene novedades para esta empresa: ${nov.nuevas} cuenta(s) nueva(s) y ${nov.cambiadas} descripción(es) distinta(s). «Importar novedades» las suma sin tocar tus ajustes.</div>`;
     h += `<div class="row" style="gap:8px;margin-bottom:10px"><button class="b p" onclick="PlanM.importar()" ${nov.hay ? '' : 'disabled'}>Importar novedades del maestro</button><button class="b d" onclick="PlanM.restablecer()">Restablecer al maestro</button></div>
@@ -136,7 +136,7 @@
   PM.vistaMaestro = function () {
     const m = maestro(), p = DB.planM || {};
     return `<div class="card"><h2>Plan contable maestro</h2>
-      <p class="muted small">Es la estructura base de TODAS las empresas, las actuales y las nuevas. Cada empresa puede personalizar su copia sin afectar al maestro. Al subir una versión nueva, las empresas no se modifican solas: cada una decide si importa las novedades.</p>
+      <p class="muted small ayuda">Es la estructura base de TODAS las empresas, las actuales y las nuevas. Cada empresa puede personalizar su copia sin afectar al maestro. Al subir una versión nueva, las empresas no se modifican solas: cada una decide si importa las novedades.</p>
       <div class="msg m-info">${m ? `Versión ${p.ver} · ${m.length} cuentas${p.archivo ? ' · ' + E(p.archivo) : ''}${p.fecha ? ' · ' + new Date(p.fecha).toLocaleString('es-PE') : ''}` : 'Todavía no hay plan maestro.'}</div>
       <div class="row"><div><label>Plan de cuentas (.xlsx) — uno o varios</label><input type="file" id="pmF" multiple accept=".xlsx"></div>
       <div><label style="margin-bottom:5px">Al subir una versión nueva</label>

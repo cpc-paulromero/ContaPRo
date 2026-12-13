@@ -95,7 +95,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
   function cardLibro(libro) {
     const dis = st.busy[libro] || !st.cred || !st.cred.configurado || !puedeEditar();
     return `<div class="card"><h2>${LIBROS[libro]}</h2>
-      <p class="muted small">${libro === 'compras'
+      <p class="muted small ayuda">${libro === 'compras'
         ? 'Descarga la propuesta del RCE del período y la carga en «Registro de Compras».'
         : 'Descarga la propuesta del RVIE del período y la carga en «Registro de Ventas».'} Es independiente del otro libro.</p>
       <div class="row"><button class="b p" ${dis ? 'disabled' : ''} onclick="SireSync.sync('${libro}')">${st.busy[libro] ? 'Sincronizando…' : 'Sincronizar ahora (' + periodoStr() + ')'}</button>
@@ -136,7 +136,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     }
     if (!Cloud.logged) {
       return `<div class="card"><h2>Cuenta en la nube</h2>
-        <p class="muted small">Inicia sesión para guardar tus empresas en Supabase y sincronizar con el API SIRE de SUNAT. Sin sesión, la carga manual sigue funcionando igual.</p>
+        <p class="muted small ayuda">Inicia sesión para guardar tus empresas en Supabase y sincronizar con el API SIRE de SUNAT. Sin sesión, la carga manual sigue funcionando igual.</p>
         <div class="row"><div><label>Correo</label><input id="sy_mail" type="text" autocomplete="username" style="width:260px"></div>
         <div><label>Contraseña</label><input id="sy_pw" type="password" autocomplete="current-password" style="width:200px"></div>
         <button class="b p" onclick="SireSync.entrar()">Entrar</button><button class="b" onclick="SireSync.registrar()">Crear cuenta</button></div>
@@ -174,7 +174,7 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
     /* ---- credenciales ---- */
     const cr = st.cred || {};
     h += `<div class="card"><h2>Credenciales API SUNAT de ${esc(e.nombre)}</h2>
-      <p class="muted small">Se obtienen en SUNAT Operaciones en Línea → Empresas → Credenciales de API SUNAT. Se guardan <b>cifradas en Supabase Vault</b>, por empresa; el navegador nunca puede volver a leerlas.</p>
+      <p class="muted small ayuda">Se obtienen en SUNAT Operaciones en Línea → Empresas → Credenciales de API SUNAT. Se guardan <b>cifradas en Supabase Vault</b>, por empresa; el navegador nunca puede volver a leerlas.</p>
       ${cr.configurado ? `<div class="msg m-ok">Configuradas · usuario SOL <b>${esc(cr.usuario_sol)}</b> · client_id <code>${esc(cr.client_id)}</code>${cr.ultimo_ok ? ' · último acceso correcto: ' + esc(new Date(cr.ultimo_ok).toLocaleString('es-PE')) : ''}</div>` : '<div class="msg m-warn">Aún no hay credenciales para esta empresa.</div>'}
       ${cr.ultimo_error ? `<div class="msg m-err">Último error de SUNAT: ${esc(cr.ultimo_error)}</div>` : ''}
       ${esAdmin() ? `<div class="row"><div><label>RUC</label><input id="sy_ruc" value="${esc(e.ruc)}" maxlength="11" readonly title="Es el RUC de la empresa; no se puede cambiar aquí" style="width:130px;background:#f1f3f6"></div>
@@ -187,10 +187,10 @@ try { st.auto = localStorage.getItem(LS_AUTO) !== '0'; } catch (e) { /* sin alma
 
     /* ---- sincronización ---- */
     h += `<div class="card"><h2>Sincronizar con SUNAT</h2>${selPeriodo()}
-      <p class="muted small">SUNAT no entrega el archivo al instante: primero se solicita un <b>ticket</b> y, cuando está <b>Terminado</b>, se descarga el ZIP. La app hace ambos pasos sola; si cierras la página, retómalo desde la lista de tickets.</p></div>`;
+      <p class="muted small ayuda">SUNAT no entrega el archivo al instante: primero se solicita un <b>ticket</b> y, cuando está <b>Terminado</b>, se descarga el ZIP. La app hace ambos pasos sola; si cierras la página, retómalo desde la lista de tickets.</p></div>`;
     h += cardLibro('compras') + cardLibro('ventas');
     h += `<div class="card"><h2>Tickets de ${esc(e.nombre)}</h2><div id="sy_tickets"></div></div>
-      <div class="card"><h2>Archivos guardados en la nube</h2><p class="muted small">La app solo conserva datos: los ZIP de SUNAT son temporales y se borran al cargarlos. Si quedaron archivos de cargas anteriores, aquí se verifica que todos sus comprobantes ya estén guardados como datos y recién entonces puedes eliminarlos. «Verificar» no borra nada.</p>
+      <div class="card"><h2>Archivos guardados en la nube</h2><p class="muted small ayuda">La app solo conserva datos: los ZIP de SUNAT son temporales y se borran al cargarlos. Si quedaron archivos de cargas anteriores, aquí se verifica que todos sus comprobantes ya estén guardados como datos y recién entonces puedes eliminarlos. «Verificar» no borra nada.</p>
       <div class="row"><button class="b" onclick="SireSync.verificar()">Verificar archivos guardados</button></div><div id="sy_verif">${htmlVerif()}</div></div>`;
     h += `<div class="msg m-info small">La carga manual de archivos sigue disponible en <b>Registro de Compras</b> y <b>Registro de Ventas</b>.</div>`;
     setTimeout(pintarTickets, 0);

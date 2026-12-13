@@ -12,7 +12,7 @@
   U.view = function () {
     if (!ON()) return `<div class="card"><h2>Usuarios</h2>
       <div class="msg m-info">Acceso exclusivo: por ahora solo el propietario opera el sistema. La invitación de usuarios y la asignación de rol por empresa están preparadas pero <b>apagadas</b>; no se puede crear ni autorizar a nadie desde aquí.</div>
-      <p class="muted small">Cuando decidas habilitarlas, los roles serán <b>Administrador</b>, <b>Editor</b> y <b>Solo lectura</b>, asignados por empresa (el mismo <code>empresa_id</code> de los demás datos) y con las políticas RLS que ya existen. El inicio de sesión con correo y contraseña no cambia.</p></div>`;
+      <p class="muted small ayuda">Cuando decidas habilitarlas, los roles serán <b>Administrador</b>, <b>Editor</b> y <b>Solo lectura</b>, asignados por empresa (el mismo <code>empresa_id</code> de los demás datos) y con las políticas RLS que ya existen. El inicio de sesión con correo y contraseña no cambia.</p></div>`;
     if (!window.Cloud || !Cloud.logged) return '<div class="card"><div class="msg m-warn">Inicia sesión para administrar usuarios.</div></div>';
     if (S.lista === null) { S.lista = []; U.cargar(); }
     const e = emp(), c = e && window.SireSync && SireSync.cloudEmp ? SireSync.cloudEmp(e.ruc) : null;
@@ -21,7 +21,7 @@
       <div class="card"><h2>Invitar</h2><div class="row"><div><label>Correo</label><input id="usrMail" type="email" style="width:260px"></div>
       <div><label>Rol en ${esc(e ? e.nombre : 'la empresa activa')}</label><select id="usrRol">${Object.keys(rolTxt).map((r) => `<option value="${r}" ${r === 'lector' ? 'selected' : ''}>${rolTxt[r]}</option>`).join('')}</select></div>
       <button class="b p" onclick="Usuarios.invitar()" ${c ? '' : 'disabled'}>Autorizar</button></div>
-      <p class="muted small">Autorizar permite que ese correo se registre; la persona crea su propia contraseña. Después se le asigna el rol en esta empresa.</p></div>`;
+      <p class="muted small ayuda">Autorizar permite que ese correo se registre; la persona crea su propia contraseña. Después se le asigna el rol en esta empresa.</p></div>`;
   };
   U.cargar = async () => { try { S.lista = (await Cloud.rpc('lmi_listar_correos')) || []; S.err = ''; } catch (e) { S.err = e.message; } render(); };
   U.invitar = async () => {

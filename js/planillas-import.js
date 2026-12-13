@@ -128,7 +128,7 @@
   function vista() {
     const nube = root.Cloud && Cloud.logged;
     let h = '<div class="card" id="plImp"><h2>Importar respaldo de PlanillaPRo</h2>' +
-      '<p class="muted small">Carga el <b>.json</b> que exportó tu app anterior. Cada trabajador y cada planilla se vinculan a su empresa por <b>RUC</b>. Primero ves una vista previa; no se guarda nada hasta que confirmes. Repetir la importación no duplica datos y no toca la información tributaria.</p>';
+      '<p class="muted small ayuda">Carga el <b>.json</b> que exportó tu app anterior. Cada trabajador y cada planilla se vinculan a su empresa por <b>RUC</b>. Primero ves una vista previa; no se guarda nada hasta que confirmes. Repetir la importación no duplica datos y no toca la información tributaria.</p>';
     if (!nube) return h + '<div class="msg m-warn">Inicia sesión en la nube para importar.</div></div>';
     h += '<div class="row"><div><label>Respaldo de PlanillaPRo (.json)</label><input type="file" id="plFile" accept=".json" onchange="PlImport.cargar(this.files[0])"></div></div>';
     if (E.msg) h += '<div class="msg m-err">' + esc(E.msg) + '</div>';

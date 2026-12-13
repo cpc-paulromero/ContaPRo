@@ -51,7 +51,7 @@
     const nc = b ? b.compras.length : 0;
     rows.push(fila(nc ? true : null, 'Registro de Compras de la app', nc ? `${nc} comprobantes` : 'vacío', 'proc'));
     rows.push(fila(per ? true : null, 'Excel para ContaSis', per ? `exportado: ${per.n} comprobantes` : 'sin exportar este mes', 'proc'));
-    h += `<div class="card"><h2>Estado de ${lbl(p)}</h2><table>${rows.join('')}</table><p class="muted small">🟢 listo · 🟡 pendiente u opcional · 🔴 falta. Cambia el período en el encabezado.</p></div>`;
+    h += `<div class="card"><h2>Estado de ${lbl(p)}</h2><table>${rows.join('')}</table><p class="muted small ayuda">🟢 listo · 🟡 pendiente u opcional · 🔴 falta. Cambia el período en el encabezado.</p></div>`;
     let sig;
     if (!tiene('compras', 'sire') && !nc) sig = ['Carga el SIRE de compras del período (API o archivo).', 'fuentes'];
     else if (!tiene('compras', 'erp') && !per) sig = ['Si ya registraste en ContaSis, carga su registro; si no, copia el SIRE al Registro y revisa.', 'fuentes'];

@@ -50,6 +50,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .msg{padding:9px 12px;border-radius:8px;margin:8px 0;font-size:13px}
 .m-ok{background:var(--okbg);color:var(--ok)}.m-warn{background:var(--warnbg);color:var(--warn)}.m-err{background:var(--errbg);color:var(--err)}.m-info{background:var(--pri2);color:var(--pri)}
 .muted{color:var(--mut)}.small{font-size:12px}
+.ayuda{display:none}.ayuda.ayuda-abierta{display:block}.ayuda-btn{border:0;background:none;padding:0 4px;margin:0 0 2px;font-size:14px;line-height:1;cursor:pointer;opacity:.75;vertical-align:middle}.ayuda-btn:hover,.ayuda-btn:focus{opacity:1}
 .issue{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:8px;padding:10px 12px;margin:8px 0;background:#fffdf8}
 .issue.ok{border-left-color:var(--ok);background:#f7fcf9}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
@@ -945,11 +946,11 @@ function vProveedores(){
   const g=new Map();for(const c of P.comps){const x=g.get(c.ruc)||{ruc:c.ruc,rs:c.rs,n:0,t:0};x.n++;x.t+=c.v.total;g.set(c.ruc,x);}
   const b=baseDe(emp(),P.anio,P.mes);const ds=b&&b.descartes?Object.entries(b.descartes):[];
   let h=`<div class="card"><details id="detProv" ${(A.provOpen==null?(g.size&&g.size<=12):A.provOpen)?'open':''} ontoggle="A.provOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Proveedores del período (${g.size})</summary>
-   <p class="muted small">Elimina un proveedor completo si no corresponde al giro del negocio o no se considerará en este período: se eliminan todos sus comprobantes y los totales se recalculan al instante.</p>
+   <p class="muted small ayuda">Elimina un proveedor completo si no corresponde al giro del negocio o no se considerará en este período: se eliminan todos sus comprobantes y los totales se recalculan al instante.</p>
    <p style="margin:8px 0"><button id="btnDelProvSel" class="b d" onclick="A.delProvSel()" ${A.selProv.size?'':'disabled'}>Eliminar proveedores seleccionados (${A.selProv.size})</button></p><div class="scroll"><table><tr><th><input type="checkbox" id="ckProvAll" title="Seleccionar todos" onchange="A.provAll(this.checked)"></th><th>RUC</th><th>Proveedor</th><th class="n">Comprobantes</th><th class="n">Total</th><th></th></tr>`+
    [...g.values()].sort((a,b2)=>b2.t-a.t).map(x=>`<tr><td><input type="checkbox" class="ckp" ${A.selProv.has(x.ruc)?'checked':''} onchange="A.provTog('${esc(x.ruc)}',this.checked)"></td><td>${esc(x.ruc)}</td><td>${esc(x.rs)}</td><td class="n">${x.n}</td><td class="n">${fmt(x.t)}</td><td><button class="b d" style="padding:2px 8px" onclick="A.delProv('${esc(x.ruc)}')">Eliminar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
   if(ds.length)h+=`<div class="card"><details id="detElim" ${A.elimOpen?'open':''} ontoggle="A.elimOpen=this.open"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Eliminados del período (${ds.length})</summary>
-   <p class="muted small">No se incluyen en el registro ni en el Excel, y no reaparecen al recargar archivos. Puedes restaurarlos.</p><div class="scroll"><table><tr><th>Comprobante</th><th>Proveedor</th><th class="n">Total</th><th></th></tr>`+
+   <p class="muted small ayuda">No se incluyen en el registro ni en el Excel, y no reaparecen al recargar archivos. Puedes restaurarlos.</p><div class="scroll"><table><tr><th>Comprobante</th><th>Proveedor</th><th class="n">Total</th><th></th></tr>`+
    ds.map(([k,d])=>`<tr><td>${esc(d.tipo)} ${esc(d.serie)}-${esc(d.nro)}</td><td>${esc(d.rs)}<div class="small muted">${esc(d.ruc)}</div></td><td class="n">${fmt(d.total)}</td><td><button class="b" style="padding:2px 8px" onclick="A.restDesc('${esc(k)}')">Restaurar</button> <button class="b" style="padding:2px 8px" onclick="A.restProv('${esc(d.ruc)}')">Restaurar proveedor</button></td></tr>`).join('')+`</table></div></details></div>`;
   return h;
 }
@@ -972,7 +973,7 @@ function cardCopiarSire(mod){
   const e=emp();if(!e||!window.Cruce||!Cruce.almacen||!window.CopSire)return '';
   const T=mod==='compras'?'Compras':'Ventas';
   let h=`<div class="card" id="cardCopiar_${mod}"><h2>Copiar comprobantes del SIRE al Registro de ${T} <span class="muted small">(opcional)</span></h2>
-   <p class="muted small">Las dos fuentes siguen <b>separadas</b>: el SIRE (${mod==='compras'?'RCE':'RVIE'}) se carga en <b>Fuentes</b> (por API o archivo) y el registro exportado de ContaSis también; el cruce entre ambos no cambia. Este botón es solo para cuando <b>todavía no registraste nada en ContaSis</b> y quieres trabajar directamente con lo que trae el SIRE: vuelca esos comprobantes al Registro de ${T} de la app.</p>`;
+   <p class="muted small ayuda">Las dos fuentes siguen <b>separadas</b>: el SIRE (${mod==='compras'?'RCE':'RVIE'}) se carga en <b>Fuentes</b> (por API o archivo) y el registro exportado de ContaSis también; el cruce entre ambos no cambia. Este botón es solo para cuando <b>todavía no registraste nada en ContaSis</b> y quieres trabajar directamente con lo que trae el SIRE: vuelca esos comprobantes al Registro de ${T} de la app.</p>`;
   if(!Cruce.almacen.asegurar())return h+`<p class="muted small">Cargando el SIRE guardado…</p></div>`;
   const cs=Cruce.almacen.cargas(mod,'sire').sort((a,b)=>a.periodo<b.periodo?1:-1);
   if(!cs.length)return h+`<div class="msg m-info">No hay SIRE de ${T.toLowerCase()} cargado en <b>Fuentes</b>. (Si lo sincronizaste con la API antes de este cambio, ya está en el Registro: en Fuentes puedes usarlo también como fuente SIRE.)</div></div>`;
@@ -1020,7 +1021,7 @@ const nBase=(b,t)=>b[t].length;
 function vInventario(e){
   const per=[];for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))per.push([+a,+m]);
   per.sort((x,y)=>y[0]*100+y[1]-x[0]*100-x[1]);
-  let h=`<div class="card"><h2>Datos guardados por período (memoria de ${esc(e.nombre)})</h2><p class="muted small">Aquí queda todo lo que cargaste, acumulado y sin duplicados. Cada módulo se limpia por separado y solo cuando tú lo pides.</p>`;
+  let h=`<div class="card"><h2>Datos guardados por período (memoria de ${esc(e.nombre)})</h2><p class="muted small ayuda">Aquí queda todo lo que cargaste, acumulado y sin duplicados. Cada módulo se limpia por separado y solo cuando tú lo pides.</p>`;
   if(!per.length)return h+'<p class="muted">Todavía no hay nada guardado.</p></div>';
   h+=`<div class="scroll"><table><tr><th>Período</th><th class="n">Compras</th><th class="n">Diario (asientos)</th><th class="n">Ventas</th><th>Última carga</th><th></th></tr>`;
   for(const [a,m] of per){const b=e.bases[a][m];const u=b.log[0];
@@ -1031,7 +1032,7 @@ function vInventario(e){
 }
 function vCargasHist(e){
   return vRepC()+`<div class="card"><h2>Cargar histórico de ${esc(e.nombre)}</h2>
-   <p class="muted small"><b>Cada archivo es independiente</b>: puedes cargar solo el Registro de Compras, solo el Libro Diario, o ambos en cualquier orden. Se admiten <b>varios archivos a la vez</b> (por ejemplo, varios meses): cada uno va a su período según el nombre oficial del archivo y <b>se guarda al instante</b> en la memoria de esta empresa. Lo nuevo se <b>suma</b> a lo que ya hay y los duplicados se fusionan; solo se pisa lo guardado si eliges “Reemplazar”. Cuando existan Compras y Diario del mismo período, la app aprende sola las reglas por proveedor.</p>
+   <p class="muted small ayuda"><b>Cada archivo es independiente</b>: puedes cargar solo el Registro de Compras, solo el Libro Diario, o ambos en cualquier orden. Se admiten <b>varios archivos a la vez</b> (por ejemplo, varios meses): cada uno va a su período según el nombre oficial del archivo y <b>se guarda al instante</b> en la memoria de esta empresa. Lo nuevo se <b>suma</b> a lo que ya hay y los duplicados se fusionan; solo se pisa lo guardado si eliges “Reemplazar”. Cuando existan Compras y Diario del mismo período, la app aprende sola las reglas por proveedor.</p>
    <div class="row">${selPer('h')}<div class="small muted" style="max-width:340px;padding-top:18px">Solo se usa para archivos que no traen el período (por ejemplo, un Excel sin fecha en la cabecera).</div></div>
    <div class="row" style="margin-top:8px"><div><label>Registro de compras (.txt PLE 080100 / SIRE 080400, .zip o .xlsx) — varios a la vez</label><input type="file" id="fReg" multiple accept=".xlsx,.txt,.zip"></div>${modoRadios('modoReg')}<button class="b p" onclick="A.cargarHist('compras')">Cargar compras</button></div>
    <div class="row" style="margin-top:8px"><div><label>Libro diario (.txt PLE 050100, .zip o .xlsx) — varios a la vez</label><input type="file" id="fDia" multiple accept=".xlsx,.txt,.zip"></div>${modoRadios('modoDia')}<button class="b p" onclick="A.cargarHist('diario')">Cargar diario</button></div></div>`+vInventario(e);
@@ -1043,7 +1044,7 @@ function cardVentasErp(e){
   if(!c||!c.rows.length)return `<div class="card"><h2>Registro de Ventas (formato ContaSis) · ${mesLabel(+pg.slice(0,4),+pg.slice(4))}</h2><p class="muted small">Vacío. Carga el registro de ContaSis en Fuentes o copia el RVIE con el botón de arriba.</p></div>`;
   const n2=x=>fmt(Math.round((+x||0)*100));
   return `<div class="card" id="cardVentasErp"><h2>Registro de Ventas (formato ContaSis) · ${mesLabel(+pg.slice(0,4),+pg.slice(4))} <span class="muted small">${c.rows.length} comprobantes · ${esc(c.fileName||'')}</span></h2>
-   <p class="muted small">Es la misma fuente que se obtiene al importar el registro de ContaSis: alimenta «Correlativos» y el cruce. Puedes corregir serie y número; el cambio se guarda al salir del campo.</p>
+   <p class="muted small ayuda">Es la misma fuente que se obtiene al importar el registro de ContaSis: alimenta «Correlativos» y el cruce. Puedes corregir serie y número; el cambio se guarda al salir del campo.</p>
    <div class="row"><button class="b p" onclick="A.expVentas()">Exportar Excel para ContaSis</button></div>
    <div class="scroll"><table><tr><th>Fecha</th><th>Tipo</th><th>Serie</th><th>Número</th><th>Cliente</th><th class="n">Base</th><th class="n">IGV</th><th class="n">Exo./Inaf.</th><th class="n">Total</th></tr>`+
    c.rows.slice(0,500).map((r,i)=>`<tr><td>${esc((r.fecha||'').split('-').reverse().join('/'))}</td><td>${esc(r.tipo)}</td><td><input class="vE" value="${esc(r.serieRaw||r.serie)}" style="width:70px" onchange="A.editVentaCorr('${pg}',${i},this.value,null)"></td><td><input class="vE" value="${esc(r.numRaw||r.num)}" style="width:100px" onchange="A.editVentaCorr('${pg}',${i},null,this.value)"></td><td>${esc(r.nombre)}<div class="small muted">${esc(r.ndoc)}</div></td><td class="n">${n2(r.base)}</td><td class="n">${n2(r.igv)}</td><td class="n">${n2(r.noGrav)}</td><td class="n">${n2(r.total)}</td></tr>`).join('')+
@@ -1080,7 +1081,7 @@ function vSunat(mod){
   const nomF={rev:'Pestaña «2 · Revisar y exportar»',erp:'Registro de ContaSis',sire:'SIRE'}[orig];
   const revInfo=revOk?(()=>{const n=P.comps.length,inc=P.comps.filter(x=>x.incluir===true).length,pen=P.comps.filter(x=>x.incluir===null).length,exc=n-inc-pen;return {inc,pen,exc};})():null;
   let h=`<div class="card"><h2>Registro de ${T} — vista SUNAT (PLE ${F}) · ${mm}</h2>
-   <p class="muted small">Solo lectura: muestra el Registro de ${T} del período de trabajo en el orden de columnas del formato ${F}. No cambia ContaSis ni la exportación. El número sobre cada columna es su posición en el formato; las que la app no guarda no se muestran.</p>
+   <p class="muted small ayuda">Solo lectura: muestra el Registro de ${T} del período de trabajo en el orden de columnas del formato ${F}. No cambia ContaSis ni la exportación. El número sobre cada columna es su posición en el formato; las que la app no guarda no se muestran.</p>
    <div class="row"><div><label>Fuente</label><select onchange="A.setSunatFuente(this.value)"><option value="auto" ${A.sunatFuente==='auto'?'selected':''}>Automática (${mod==='compras'?'revisión abierta; si no, ':''}ContaSis y, si no hay, SIRE)</option>${mod==='compras'?`<option value="rev" ${A.sunatFuente==='rev'?'selected':''}>Revisión (pestaña 2 · Revisar y exportar)</option>`:''}<option value="erp" ${A.sunatFuente==='erp'?'selected':''}>Registro de ContaSis</option><option value="sire" ${A.sunatFuente==='sire'?'selected':''}>SIRE (${mod==='compras'?'RCE':'RVIE'})</option></select></div></div></div>`;
   if(!c||!c.rows.length)return h+`<div class="card"><div class="msg m-warn">No hay ${orig==='rev'?'período abierto en la revisión':orig==='erp'?'registro de ContaSis':'SIRE'} de ${T.toLowerCase()} para ${mm}. ${orig==='rev'?'Abre el período en <b>2 · Revisar y exportar</b>.':'Cárgalo en <b>Fuentes</b>.'}</div></div>`;
   if(revInfo&&orig!=='rev')h+=`<div class="msg m-warn">Tienes una revisión abierta en la pestaña 2 con correcciones, pero aquí estás viendo <b>${nomF}</b>. Elige la fuente <b>Automática</b> o <b>Pestaña 2</b> para ver lo corregido.</div>`;
@@ -1131,12 +1132,12 @@ function vFmtV(){
   const x=ventasAExportar(),mm=mesLabel(+PER.slice(0,4),+PER.slice(5));
   if(x.carga==='espera')return '<div class="card muted">Cargando módulo…</div>';
   let h=`<div class="card"><h2>Formato Excel de Ventas para ContaSis · ${mm}</h2>
-   <p class="muted small">Genera el Excel del Registro de Ventas con el formato exacto de importación de NewContaSis 26.00 (44 columnas, A–AR). Regla: si ya cargaste el Registro de Ventas de ContaSis, se exportan <b>solo los comprobantes del SIRE (RVIE) que faltan</b> en él; si no hay registro de ContaSis, se exportan <b>todos</b> los del período. No modifica ningún dato.</p></div>`;
+   <p class="muted small ayuda">Genera el Excel del Registro de Ventas con el formato exacto de importación de NewContaSis 26.00 (44 columnas, A–AR). Regla: si ya cargaste el Registro de Ventas de ContaSis, se exportan <b>solo los comprobantes del SIRE (RVIE) que faltan</b> en él; si no hay registro de ContaSis, se exportan <b>todos</b> los del período. No modifica ningún dato.</p></div>`;
   const gv=e.cfg.ventasCtas||{};
   h+=`<datalist id="dlCtasV">${(e.plan||[]).filter(c=>/^[1479]/.test(c[0])).map(c=>`<option value="${esc(c[0])}">${esc(c[1])}</option>`).join('')}</datalist>
-   <div class="card"><h2>Cuentas contables de ${esc(e.nombre)}</h2><p class="muted small">Se escriben en todas las líneas del Excel. Deben existir en el plan de cuentas de la empresa${e.plan&&e.plan.length?'':' (esta empresa aún no tiene plan cargado: no se validan)'}. Si una línea necesita otra cuenta, cámbiala en la tabla de abajo.</p>
+   <div class="card"><h2>Cuentas contables de ${esc(e.nombre)}</h2><p class="muted small ayuda">Se escriben en todas las líneas del Excel. Deben existir en el plan de cuentas de la empresa${e.plan&&e.plan.length?'':' (esta empresa aún no tiene plan cargado: no se validan)'}. Si una línea necesita otra cuenta, cámbiala en la tabla de abajo.</p>
    <div class="row">${CTAS_V.map(([k,l])=>`<div><label>${esc(l)}</label><input id="cv_${k}" list="dlCtasV" value="${esc(gv[k]||'')}" placeholder="${esc(k==='otros'?'(la de base)':sugerirCtasV(e)[k]||'')}" style="width:130px" onchange="A.guardarCtasV(true)"></div>`).join('')}<button class="b p" onclick="A.guardarCtasV()">Guardar cuentas</button></div>
-   <p class="muted small" style="margin-top:6px">Lo que escribas se guarda al salir del campo. Si dejas un campo vacío, se usa la cuenta sugerida del plan (se ve en gris), y si el plan no tiene una cuenta adecuada, la columna sale vacía. El formato de ContaSis no tiene columna para la cuenta del IGV (4011): ContaSis la asigna al importar.</p></div>`;
+   <p class="muted small ayuda" style="margin-top:6px">Lo que escribas se guarda al salir del campo. Si dejas un campo vacío, se usa la cuenta sugerida del plan (se ve en gris), y si el plan no tiene una cuenta adecuada, la columna sale vacía. El formato de ContaSis no tiene columna para la cuenta del IGV (4011): ContaSis la asigna al importar.</p></div>`;
   if(x.carga==='sinSire')return h+`<div class="card"><div class="msg m-warn">No hay RVIE (SIRE ventas) cargado para ${mm}. Cárgalo en <b>Fuentes</b> (por API o archivo).</div></div>`;
   const n2=v=>fmt(Math.round((+v||0)*100)),l=x.lista;
   const tot=k=>l.reduce((a,r)=>a+Math.round((+r[k]||0)*100),0);
@@ -1164,7 +1165,7 @@ A.generarVentas=async(conCab)=>{
 function vVentas(){
   const e=emp();if(!e)return sinEmpresa();
   let h=vRepC()+cardCopiarSire('ventas')+`<div class="card"><h2>Registro de Ventas — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>
-   <p class="muted small">Las cargas se hacen en <b>Fuentes</b> (SIRE RVIE por API o archivo, y registro de ContaSis). Aquí queda el Registro de Ventas de la app: por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después. Si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
+   <p class="muted small ayuda">Las cargas se hacen en <b>Fuentes</b> (SIRE RVIE por API o archivo, y registro de ContaSis). Aquí queda el Registro de Ventas de la app: por ahora solo se guarda y se consulta; la liquidación de impuestos vendrá después. Si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
    <div class="row"><button class="b" onclick="A.tab('fuentes')">Ir a Fuentes</button></div></div>`;
   h+=cardVentasErp(e);
   const per=[];for(const a of Object.keys(e.bases))for(const m of Object.keys(e.bases[a]))if(e.bases[a][m].ventas.length)per.push([+a,+m]);
@@ -1408,7 +1409,7 @@ function vSsco(){
   const e=emp();if(!e)return `<div class="card"><h2>Comprobantes excluidos / observados por SSCO</h2><div class="msg m-warn">Selecciona o crea una empresa.</div></div>`;
   const f=filasReporteSsco(e);const tot=f.filter(x=>x.estado==='Excluido').reduce((a,x)=>a+x.total,0),igv=f.filter(x=>x.estado==='Excluido').reduce((a,x)=>a+x.igv,0);
   let h=`<div class="card"><h2>Comprobantes excluidos / observados por SSCO — ${esc(e.nombre)}</h2>
-   <p class="muted small">Reporte de control y auditoría. Estos comprobantes no figuran en el Excel final ni en la liquidación de impuestos. El padrón es global (Configuración general) y el cruce se hace en cada carga del Registro de Compras.</p>`;
+   <p class="muted small ayuda">Reporte de control y auditoría. Estos comprobantes no figuran en el Excel final ni en la liquidación de impuestos. El padrón es global (Configuración general) y el cruce se hace en cada carga del Registro de Compras.</p>`;
   if(!f.length)return h+`<div class="msg m-ok">No hay comprobantes de proveedores SSCO ${DB.ssco.n?'con el padrón actual ('+DB.ssco.n+' RUC)':'(el padrón está vacío: cárgalo en Configuración general)'}.</div></div>`;
   h+=`<div class="grid"><div class="kpi">Comprobantes<b>${f.length}</b></div><div class="kpi">Monto observado<b style="color:var(--err)">S/ ${fmt(tot)}</b></div><div class="kpi">IGV sin crédito<b style="color:var(--err)">S/ ${fmt(igv)}</b></div></div>
    <div class="row" style="margin:8px 0"><button class="b p" onclick="A.repSsco()">Descargar reporte (.csv)</button></div>
@@ -1422,14 +1423,14 @@ function vSsco(){
 function vCfg(){
   const S=DB.ssco,n=Object.keys(S.items).length;
   let h=`<div class="card"><h2>Configuración general <span class="muted small">(global: vale para todas las empresas)</span></h2>
-   <p class="muted small">Lo que se carga aquí no pertenece a ninguna empresa: se aplica automáticamente a todas. Se guarda en IndexedDB y va dentro del respaldo .json completo.</p></div>`;
+   <p class="muted small ayuda">Lo que se carga aquí no pertenece a ninguna empresa: se aplica automáticamente a todas. Se guarda en IndexedDB y va dentro del respaldo .json completo.</p></div>`;
   h+=`<div class="card"><h2>Padrón de Sujetos Sin Capacidad Operativa (SSCO) · D. Leg. N.° 1532</h2>`;
   if(A.sscoRep&&A.sscoRep.length)h+=A.sscoRep.map(t=>`<div class="msg m-info">${esc(t)}</div>`).join('');
   h+=`<div class="grid"><div class="kpi">RUC observados en la base<b style="color:${n?'var(--err)':'inherit'}">${n}</b></div><div class="kpi">Última actualización<b style="font-size:15px">${S.fecha?esc(new Date(S.fecha).toLocaleString('es-PE')):'Nunca'}</b></div><div class="kpi">Archivo<b style="font-size:13px;word-break:break-all">${esc(S.archivo||'—')}</b></div></div>
    <div class="row" style="margin-top:10px"><div><label>Excel del padrón SSCO (.xlsx; también .csv o .txt) — varios a la vez</label><input type="file" id="fSsco" multiple accept=".xlsx,.csv,.txt"></div>
     <div><label>Cómo cargarlo</label><label style="font-weight:400"><input type="radio" name="modoSsco" value="sumar" checked> Sumar a lo que ya hay (incremental)</label><label style="font-weight:400"><input type="radio" name="modoSsco" value="reemplazar"> Reemplazar el padrón completo</label></div>
     <button class="b p" onclick="A.cargarSsco()">Cargar padrón</button></div>
-   <p class="muted small">La app busca la columna <i>RUC</i> (y, si existen, <i>razón social</i> y <i>fecha de publicación</i>) por su encabezado en la primera hoja. Si el archivo no tiene encabezado, usa la columna con números de 11 dígitos. Al sumar, los RUC repetidos solo actualizan sus datos; nunca se borran los anteriores.</p>
+   <p class="muted small ayuda">La app busca la columna <i>RUC</i> (y, si existen, <i>razón social</i> y <i>fecha de publicación</i>) por su encabezado en la primera hoja. Si el archivo no tiene encabezado, usa la columna con números de 11 dígitos. Al sumar, los RUC repetidos solo actualizan sus datos; nunca se borran los anteriores.</p>
    <div class="row" style="margin-top:6px"><div><label>Consultar un RUC</label><input id="qSsco" placeholder="11 dígitos" maxlength="11" style="width:150px"></div><button class="b" onclick="A.buscarSsco()">Consultar</button><div id="qRes" style="padding-top:18px"></div></div>
    <div class="row" style="margin-top:10px"><button class="b" onclick="A.mockSsco()">Cargar padrón de prueba (ficticio)</button>${n?'<button class="b" onclick="A.descSsco()">Descargar padrón actual (.csv)</button><button class="b" onclick="A.vaciarSsco()">Vaciar padrón</button>':''}</div>`;
   if(S.log&&S.log.length)h+=`<h3 style="margin-top:14px">Historial de actualizaciones</h3><div class="scroll"><table><tr><th>Fecha</th><th>Archivo</th><th>Modo</th><th class="n">Nuevos</th><th class="n">Actualizados</th><th class="n">Retirados</th><th class="n">Total</th></tr>`+
@@ -1669,8 +1670,8 @@ function vEmp(){
   const e=emp();
   let h=`<div class="card"><h2>Nueva empresa</h2><div class="row"><div><label>RUC (11 dígitos)</label><input id="nRuc" maxlength="11" style="width:150px"></div>
    <div><label>Razón social</label><input id="nNom" style="width:340px"></div><button class="b p" onclick="A.crearEmp()">Crear empresa</button></div>
-   <p class="muted small">Cada empresa tiene su propio plan de cuentas, su diccionario de proveedores y glosas, y su histórico por ejercicio y mes.</p></div>`;
-  h+=`<div class="card"><h2>Probar con datos ficticios</h2><p class="muted small">Sigue los 3 pasos en orden. Todo es inventado (RUC ${MOCK.ruc}): un histórico PLE 8.1 + 5.1 de setiembre y un registro SIRE 080400 de ${MESES[MOCK.mes-1].toLowerCase()} con errores a propósito (IGV al 15 %, cuadre roto, dólares, nota de crédito, comprobante de otro mes, proveedor nuevo), más XML y PDF (uno a otro RUC, uno a un DNI, uno sin registro). El paso 4 carga un padrón SSCO ficticio que incluye a uno de los proveedores de ${MESES[MOCK.mes-1].toLowerCase()} (puedes hacerlo antes o después del paso 2).</p>
+   <p class="muted small ayuda">Cada empresa tiene su propio plan de cuentas, su diccionario de proveedores y glosas, y su histórico por ejercicio y mes.</p></div>`;
+  h+=`<div class="card"><h2>Probar con datos ficticios</h2><p class="muted small ayuda">Sigue los 3 pasos en orden. Todo es inventado (RUC ${MOCK.ruc}): un histórico PLE 8.1 + 5.1 de setiembre y un registro SIRE 080400 de ${MESES[MOCK.mes-1].toLowerCase()} con errores a propósito (IGV al 15 %, cuadre roto, dólares, nota de crédito, comprobante de otro mes, proveedor nuevo), más XML y PDF (uno a otro RUC, uno a un DNI, uno sin registro). El paso 4 carga un padrón SSCO ficticio que incluye a uno de los proveedores de ${MESES[MOCK.mes-1].toLowerCase()} (puedes hacerlo antes o después del paso 2).</p>
    <div class="row"><button class="b p" onclick="A.mockEmpresa()">1. Crear empresa de prueba + histórico</button><button class="b" onclick="A.mockCompras()">2. Cargar compras de ${MESES[MOCK.mes-1].toLowerCase()} (SIRE 080400)</button><button class="b" onclick="A.mockXml()">3. Cargar XML y PDF de prueba</button><button class="b" onclick="A.mockSsco()">4. Cargar padrón SSCO de prueba</button></div></div>`;
   const rs=Object.keys(DB.empresas);
   h+=`<div class="card"><h2>Empresas (${rs.length})</h2>`;
@@ -1699,7 +1700,7 @@ function vHist(){
     <td><button class="b" onclick="A.setRegla('${r}')">Confirmar</button> <button class="b d" onclick="A.delRegla('${r}')">Quitar</button></td></tr>`;}).join('');
   h+=`</table></div></div>`;
   const gs=Object.keys(e.glosas).sort();
-  h+=`<div class="card"><h2>Glosas estandarizadas por cuenta (${gs.length})</h2><p class="muted small">Si una cuenta no tiene glosa, la app te la pregunta cuando aparece por primera vez.</p>`;
+  h+=`<div class="card"><h2>Glosas estandarizadas por cuenta (${gs.length})</h2><p class="muted small ayuda">Si una cuenta no tiene glosa, la app te la pregunta cuando aparece por primera vez.</p>`;
   h+=gs.length?`<table><tr><th>Cuenta</th><th>Descripción en el plan</th><th>Glosa</th></tr>`+gs.map(c=>`<tr><td>${esc(c)}</td><td class="small">${esc(planDesc(c))}</td><td><input id="gl_${c}" value="${esc(e.glosas[c])}" style="width:320px" onchange="A.setGlosaTab('${c}')"></td></tr>`).join('')+`</table>`:'<p class="muted">Aún no hay glosas.</p>';
   h+=`</div>`+datalist(e);
   return h;
@@ -1721,7 +1722,7 @@ function vProc(){
   const hoy=new Date();const an=P?P.anio:hoy.getFullYear(),me=P?P.mes:(hoy.getMonth()||12);
   let h=`<div class="card"><h2>Registro de Compras — ${esc(e.nombre)} <span class="muted small">(RUC ${e.ruc})</span></h2>`;
   if(!e.plan.length)h+=`<div class="msg m-warn">Esta empresa no tiene plan de cuentas cargado: no se podrán validar las cuentas ni ofrecer la lista. Cárgalo en <b>Histórico y reglas</b>.</div>`;
-  h+=`<p class="muted small">Período de trabajo: <b>${mesLabel(...perAM())}</b> (se cambia arriba, en el encabezado). Aquí se revisa y completa lo que vas a exportar a ContaSis. Las cargas ya no se hacen aquí: el SIRE (por API o archivo) y el registro de ContaSis se cargan en <b>Fuentes</b>; si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
+  h+=`<p class="muted small ayuda">Período de trabajo: <b>${mesLabel(...perAM())}</b> (se cambia arriba, en el encabezado). Aquí se revisa y completa lo que vas a exportar a ContaSis. Las cargas ya no se hacen aquí: el SIRE (por API o archivo) y el registro de ContaSis se cargan en <b>Fuentes</b>; si aún no registraste nada en ContaSis, usa «Copiar comprobantes del SIRE al Registro».</p>
    <div class="row"><button class="b" onclick="A.abrirGuardado()">Abrir el período guardado</button><button class="b d" onclick="A.limpiarBase('compras',...perAM())">Limpiar compras guardadas de ese período</button><button class="b" onclick="A.tab('fuentes')">Ir a Fuentes</button></div></div>`;
   h+=vRepC();
   h+=cardCopiarSire('compras');
@@ -1779,7 +1780,7 @@ function vProc(){
         <button class="b" onclick="A.sugGlosa('${cta}','${esc(sug.replace(/'/g,''))}')">Usar sugerencia: ${esc(sug)}</button><button class="b p" onclick="A.setGlosa('${cta}')">Guardar glosa</button></div></div>`;}
     h+=`</div>`;}
   if(p.importes.length){h+=`<div class="card"><h2>4. Validación de importes (${p.importes.length})</h2>
-    <p class="muted small">Se verifica que el IGV sea exactamente el 18 % o el 10.5 % de la base, y que base + IGV + no gravado + ISC + ICBPER + otros = total.</p>
+    <p class="muted small ayuda">Se verifica que el IGV sea exactamente el 18 % o el 10.5 % de la base, y que base + IGV + no gravado + ISC + ICBPER + otros = total.</p>
     <div class="row" style="margin-bottom:8px"><button class="b p" onclick="A.aceptarTodas()">Aceptar todas las propuestas (en lote)</button></div>`;
     for(const c of p.importes)h+=issueImportes(c);
     h+=`</div>`;}
@@ -1793,7 +1794,7 @@ function vProc(){
   else h+=`<div class="msg m-ok">Todo validado. Control: incluidos S/ ${fmt(sumInc)} + excluidos S/ ${fmt(exc.reduce((a,c)=>a+c.v.total,0))} = S/ ${fmt(sumInc+exc.reduce((a,c)=>a+c.v.total,0))} (total del TXT: S/ ${fmt(P.totalTxt)}${sumInc+exc.reduce((a,c)=>a+c.orig.total,0)===P.totalTxt?'':' · ojo: hay ajustes en totales'}).</div>`;
   h+=`<div class="row"><button class="b p" ${totalPend(p)?'disabled':''} onclick="A.generar(true)">Descargar para revisar (con cabecera, filas 1–13)</button>
    <button class="b" ${totalPend(p)?'disabled':''} onclick="A.generar(false)">Descargar listo para subir (sin cabecera)</button></div>
-   <p class="muted small">Al descargar, el mes se guarda en el historial de la empresa.</p></div>`;
+   <p class="muted small ayuda">Al descargar, el mes se guarda en el historial de la empresa.</p></div>`;
   return h+datalist(e);
 }
 const xmlItems=x=>x.items.map(i=>i.desc).filter(Boolean).slice(0,2).join(' · ').slice(0,110);
@@ -1804,7 +1805,7 @@ function xmlBadges(c){const x=c.xml;let s=`<span class="badge b-ok">XML ${x.pago
 function vXmlCard(e){
   const r=XML.res;
   let h=`<div class="card"><h2>Comprobantes electrónicos: XML (UBL 2.1), ZIP y PDF</h2>
-   <p class="muted small">Primero se verifica que el comprobante esté emitido al RUC de la empresa activa (${esc(e.ruc)}). Los válidos se cruzan por RUC emisor + serie + número con el registro cargado y aportan detalle de ítems, condición de pago, detracción y vencimiento. El PDF solo se empareja por nombre; su contenido no se lee.</p>
+   <p class="muted small ayuda">Primero se verifica que el comprobante esté emitido al RUC de la empresa activa (${esc(e.ruc)}). Los válidos se cruzan por RUC emisor + serie + número con el registro cargado y aportan detalle de ítems, condición de pago, detracción y vencimiento. El PDF solo se empareja por nombre; su contenido no se lee.</p>
    <div class="row"><div><label>XML, ZIP o PDF (varios a la vez; se acumulan)</label><input type="file" id="fXml" multiple accept=".xml,.zip,.pdf"></div><button class="b p" onclick="A.cargarXml()">Procesar comprobantes</button>${XML.items.length||XML.pdfs.length?'<button class="b" onclick="A.limpiarXml()">Limpiar</button>':''}</div>`;
   if(r&&(XML.items.length||XML.pdfs.length||XML.errores.length)){
     const huerf=XML.pdfs.filter(p=>!XML.items.some(x=>pdfCoincide(p,x)));
@@ -1863,18 +1864,18 @@ function vHis(){
 function vFmt(){
   const e=emp();if(!e)return sinEmpresa();const fm=e.fmt;const letra=n=>n?colL(n):'';
   return `<div class="card"><h2>Formato de exportación de ${esc(e.nombre)}</h2>
-   <p class="muted small">Cada empresa puede tener su propia plantilla de Excel y su propia correspondencia de columnas. Por defecto es el formato "Registro de compras" de NewContaSis 26.00. Los cambios solo afectan a esta empresa; los meses ya guardados en su historial se vuelven a descargar con el formato actual.</p>
+   <p class="muted small ayuda">Cada empresa puede tener su propia plantilla de Excel y su propia correspondencia de columnas. Por defecto es el formato "Registro de compras" de NewContaSis 26.00. Los cambios solo afectan a esta empresa; los meses ya guardados en su historial se vuelven a descargar con el formato actual.</p>
    <div class="msg m-info">Plantilla en uso: ${fm.plantilla?'propia ('+esc(fm.plantillaNombre||'cargada')+')':'incluida (NewContaSis 26.00)'}</div>
    <div class="row"><div><label>Plantilla propia de esta empresa (.xlsx)</label><input type="file" id="fTpl" accept=".xlsx"></div>
    <button class="b" onclick="A.setPlantillaEmp()">Usar esta plantilla</button><button class="b" onclick="A.resetPlantillaEmp()">Volver a la incluida</button>
    <div><label>Primera fila de datos (las filas anteriores son la cabecera)</label><input type="number" id="fmFila" min="1" value="${fm.filaInicio}" style="width:90px"></div></div></div>
-   <div class="card"><h2>Columnas</h2><p class="muted small">Escribe la letra de la columna donde va cada dato (A, B, … AX, …). Déjala vacía para no escribirlo. No repitas letras.</p>
+   <div class="card"><h2>Columnas</h2><p class="muted small ayuda">Escribe la letra de la columna donde va cada dato (A, B, … AX, …). Déjala vacía para no escribirlo. No repitas letras.</p>
    <div class="scroll" style="max-height:480px"><table><tr><th>Dato</th><th>Columna</th></tr>`+
    CAMPOS.map(([k,l])=>`<tr><td>${esc(l)}</td><td><input id="mp_${k}" value="${letra(fm.mapa[k])}" maxlength="3" style="width:70px;text-transform:uppercase"></td></tr>`).join('')+
    `</table></div><div class="row" style="margin-top:10px"><button class="b p" onclick="A.guardarFmt()">Guardar formato</button><button class="b" onclick="A.restaurarMapa()">Restaurar columnas de NewContaSis</button></div></div>`;
 }
 function vResp(){
-  return `<div class="card"><h2>Respaldo de datos</h2><p class="muted small">Todo (empresas, planes de cuentas, reglas, glosas, formatos de exportación y meses procesados) se guarda solo en la base IndexedDB de este navegador, y se conserva al cerrar y volver a abrir el archivo. Úsalo siempre en el mismo navegador y desde la misma carpeta. Para tener una copia física o llevarla a otra PC, exporta el respaldo. En el archivo, cada empresa va por separado, identificada por su RUC.</p>
+  return `<div class="card"><h2>Respaldo de datos</h2><p class="muted small ayuda">Todo (empresas, planes de cuentas, reglas, glosas, formatos de exportación y meses procesados) se guarda solo en la base IndexedDB de este navegador, y se conserva al cerrar y volver a abrir el archivo. Úsalo siempre en el mismo navegador y desde la misma carpeta. Para tener una copia física o llevarla a otra PC, exporta el respaldo. En el archivo, cada empresa va por separado, identificada por su RUC.</p>
    <div class="msg m-info" id="stg">Revisando almacenamiento…</div>
    <div class="row"><button class="b p" onclick="A.expJson()">Exportar respaldo completo (.json)</button><div><label>Restaurar respaldo (.json)</label><input type="file" id="fJson" accept=".json"></div><button class="b" onclick="A.impJson()">Restaurar respaldo</button></div></div>`+(window.PlImport?PlImport.vista():'');
 }
@@ -1894,7 +1895,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/detracciones.js"></script>
 <script src="js/renta4.js"></script>
 <script src="js/inicio.js"></script>
-<script src="js/alertas-sunat.js?v=20261213e"></script>
+<script src="js/alertas-sunat.js?v=20261213f"></script>
 <script src="js/planillas.js"></script>
 <script src="js/planillas-import.js"></script>
 <script src="js/respaldo-preview.js"></script>
@@ -1903,6 +1904,7 @@ window.__A=A;window.__dbg={get P(){return P;},get DB(){return DB;},validar,propo
 <script src="js/plan-maestro.js"></script>
 <script src="js/usuarios.js"></script>
 <script src="js/acceso.js"></script>
+<script src="js/ayudas.js?v=20261213f"></script>
 </body>
 </html>
 

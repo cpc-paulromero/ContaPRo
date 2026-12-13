@@ -190,7 +190,7 @@
   function vFuentes(e) {
     const pg = (window.perGlobal ? perGlobal() : '').replace('-', ''), a = +pg.slice(0, 4), m = +pg.slice(4);
     let h = `<div class="card"><h2>Fuentes — ${esc(e.nombre)} · ${perTxt(pg)}</h2>
-      <p class="muted small">Todas las cargas en un solo lugar y cada fuente se guarda <b>por separado</b>: el <b>SIRE</b> (sincronizado con SUNAT o desde archivo RCE/RVIE) y el registro exportado de <b>ContaSis</b> (PLE 8.1 / 14.1 en .txt o .zip, o Excel/CSV; en Excel/CSV las cabeceras pueden variar y se reconocen por su nombre). El período se toma del archivo; si no lo trae, se usa el período de trabajo del encabezado. El cruce de ambas fuentes se hace en <b>Conciliación SIRE</b> y no cambia.</p></div><div class="grid2">`;
+      <p class="muted small ayuda">Todas las cargas en un solo lugar y cada fuente se guarda <b>por separado</b>: el <b>SIRE</b> (sincronizado con SUNAT o desde archivo RCE/RVIE) y el registro exportado de <b>ContaSis</b> (PLE 8.1 / 14.1 en .txt o .zip, o Excel/CSV; en Excel/CSV las cabeceras pueden variar y se reconocen por su nombre). El período se toma del archivo; si no lo trae, se usa el período de trabajo del encabezado. El cruce de ambas fuentes se hace en <b>Conciliación SIRE</b> y no cambia.</p></div><div class="grid2">`;
     for (const mod of ['compras', 'ventas']) for (const o of ['sire', 'erp']) {
       const c = cargas(mod, o).find((x) => x.periodo === pg), T = mod === 'compras' ? 'Compras' : 'Ventas';
       h += `<div class="card"><h2>${o === 'sire' ? 'SIRE' : 'ContaSis'} · ${T}</h2>` +
@@ -245,7 +245,7 @@
   Cr.nota = async (k, v) => { const n = Object.assign({}, notas()); v.trim() ? n[k] = v.trim() : delete n[k]; await escribir(emp().ruc, 'nt', n); };
 
   function vAcum(e) {
-    let h = `<div class="card"><h2>Acumulados por empresa</h2>${modSel()}<p class="muted small">Une las cargas de todos los períodos: si un comprobante aparece en varias, vale la última información cargada (no es un duplicado).</p></div>`;
+    let h = `<div class="card"><h2>Acumulados por empresa</h2>${modSel()}<p class="muted small ayuda">Une las cargas de todos los períodos: si un comprobante aparece en varias, vale la última información cargada (no es un duplicado).</p></div>`;
     for (const o of ['erp', 'sire']) {
       const ds = datasetsDe(S.mod, o); h += `<div class="card"><h2>${ORIG[o]}</h2>`;
       if (!ds.length) { h += '<p class="muted small">Sin cargas.</p></div>'; continue; }
@@ -260,7 +260,7 @@
   }
 
   function vCorr(e) {
-    let h = `<div class="card"><h2>Correlativos</h2>${modSel()}<p class="muted small">Se analiza el ERP acumulado por tipo y serie; cada salto se contrasta con el SIRE y con otros períodos antes de darlo por faltante.</p></div>`;
+    let h = `<div class="card"><h2>Correlativos</h2>${modSel()}<p class="muted small ayuda">Se analiza el ERP acumulado por tipo y serie; cada salto se contrasta con el SIRE y con otros períodos antes de darlo por faltante.</p></div>`;
     const A1 = C.acumular(S.mod, datasetsDe(S.mod, 'erp'), e.ruc).rows;
     if (!A1.length) return h + `<div class="card"><div class="msg m-warn">Carga el ERP en <b>Fuentes</b>.</div></div>`;
     const sr = datasetsDe(S.mod, 'sire'), B = sr.length ? C.acumular(S.mod, sr, e.ruc).rows : null, res = C.corrAnalizar(A1, B);

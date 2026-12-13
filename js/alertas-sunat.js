@@ -155,7 +155,8 @@
         <button class="b" onclick="AlertasSunat.cargar(false)">Actualizar</button>
         <button class="b" id="alRevisar" onclick="AlertasSunat.revisar()" ${AL.objetivo() && !AL.rev.enCurso ? '' : 'disabled'} title="Pide al agente que revise ahora el buzón de: ${esc2(nombreEmp(AL.objetivo()))}">${AL.rev.enCurso ? 'Enviando…' : '🔄 Revisar buzón ahora'}</button></div>
       ${AL.rev.msg ? `<div class="msg ${AL.rev.ok ? 'm-ok' : 'm-warn'}" style="margin-top:8px">${esc2(AL.rev.msg)}</div>` : ''}
-      <p class="muted small">Ordenadas de la más reciente a la más antigua. Las registra el agente del Buzón Electrónico SOL; aquí solo se leen y las claves SOL no se guardan en la app. <span title="Versión del módulo cargada en este navegador">· módulo v20261213e</span></p></div>`;
+      <p class="muted small ayuda">Ordenadas de la más reciente a la más antigua. Las registra el agente del Buzón Electrónico SOL; aquí solo se leen y las claves SOL no se guardan en la app.</p>
+      <div class="muted small" title="Versión del módulo cargada en este navegador" style="font-size:10px">módulo v20261213f</div></div>`;
     const pie = AL.hayMas ? `<div class="card" style="text-align:center"><button class="b" onclick="AlertasSunat.masAlertas()" ${AL.cargando ? 'disabled' : ''}>${AL.cargando ? 'Cargando…' : 'Cargar más alertas'}</button> <span class="muted small">· mostrando las ${AL.filas.length} más recientes de esta empresa (entre notificaciones y mensajes)</span></div>` : '';
     if (!fs.length) return h + '<div class="card muted">No hay ' + (bj === 'Mensajes' ? 'mensajes' : 'notificaciones') + ' con este filtro.</div>' + pie;
     h += fs.map((a) => `<div class="card" style="border-left:5px solid ${COL[a.urgencia] || '#475569'};${a.leida ? 'opacity:.6' : ''}">
