@@ -31,7 +31,7 @@
     const e = emp(); if (!e) return `<div class="card"><div class="msg m-warn">Primero crea una empresa en <b>Ajustes → Empresas</b>.</div></div>`;
     const p = per6(), a = +p.slice(0, 4), m = +p.slice(4);
     const nube = !!(root.Cloud && Cloud.logged);
-    let h = `<div class="card"><div class="row" style="align-items:center;gap:14px">
+    let h = (root.AlertasSunat ? AlertasSunat.avisoEmpresa(e.ruc) : '') + `<div class="card"><div class="row" style="align-items:center;gap:14px">
       ${e.logo ? `<img src="${e.logo}" alt="Logo" style="width:72px;height:72px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : `<div style="width:72px;height:72px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;text-align:center">Sin logo</div>`}
       <div style="min-width:0"><h2 style="margin:0">${esc(e.nombre)}</h2><div class="muted small">RUC ${esc(e.ruc)} · período de trabajo <b>${lbl(p)}</b> ${nube ? '· ☁ sincronizado' : '· modo local'}</div>
       <div class="row" style="margin-top:6px"><input type="file" id="inLogo" accept="image/*" style="max-width:220px"><button class="b" onclick="Inicio.subirLogo()">Guardar logo</button>${e.logo ? `<button class="b d" onclick="Inicio.quitarLogo()">Quitar</button>` : ''}</div></div></div></div>`;

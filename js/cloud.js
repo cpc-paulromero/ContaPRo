@@ -93,6 +93,8 @@
       const pref = [op.upsert ? 'resolution=merge-duplicates' : '', op.devolver ? 'return=representation' : 'return=minimal'].filter(Boolean).join(',');
       return http('/rest/v1/' + tabla + (op.onConflict ? '?on_conflict=' + op.onConflict : ''), { method: 'POST', body: filas, headers: { Prefer: pref } });
     },
+    /** PATCH: actualiza filas (la base solo deja cambiar las columnas permitidas). */
+    actualizar(tabla, q, cambios) { return http('/rest/v1/' + tabla + qs(q), { method: 'PATCH', body: cambios, headers: { Prefer: 'return=minimal' } }); },
     borrar(tabla, q) { return http('/rest/v1/' + tabla + qs(q), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); },
     rpc(nombre, args) { return http('/rest/v1/rpc/' + nombre, { method: 'POST', body: args || {} }); },
     /** Edge Function. */
