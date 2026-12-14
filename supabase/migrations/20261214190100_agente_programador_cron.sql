@@ -1,0 +1,6 @@
+-- Horario del agente SUNAT (hora de Lima = UTC-5, lunes a viernes). Aplicado en producción con pg_cron; la función `agente-programador` lanza el flujo de GitHub.
+-- (El cron nativo de GitHub Actions no se dispara en este repositorio.) La clave del Bearer es la pública (anon) del proyecto.
+-- select cron.schedule('agente-ciclo',          '2 15,19,23 * * 1-5', $$select public.agente_lanzar('ciclo')$$);                 -- 10:02, 14:02, 18:02
+-- select cron.schedule('agente-reintento',      '32 15-23 * * 1-5',   $$select public.agente_lanzar('reintentar-fallidas')$$);   -- 10:32 a 18:32, cada hora y media… (:32)
+-- select cron.schedule('agente-reintento-noche','32 0 * * 2-6',       $$select public.agente_lanzar('reintentar-fallidas')$$);   -- 19:32
+-- select cron.schedule('agente-limpieza',       '37 8 * * *',         $$select public.agente_lanzar('limpiar')$$);                -- 3:37
