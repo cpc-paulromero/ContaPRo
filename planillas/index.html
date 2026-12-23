@@ -1703,7 +1703,9 @@ const MESES_UP=m=>MESES[m-1].toUpperCase();
 const fDMY=(s,sep="/",yy=false)=>{const d=parseD(s);if(!d)return"";const y=String(d.getFullYear());return`${String(d.getDate()).padStart(2,"0")}${sep}${String(d.getMonth()+1).padStart(2,"0")}${sep}${yy?y.slice(2):y}`};
 const afpCorto=n=>(n||"").replace(/^AFP\s+/i,"").replace(/\s+AFP$/i,"");
 function datosBoleta(w,c){
-  const E=emp(w.empresaId)||{},[y,m]=perSel.split("-").map(Number),p=c.per||{};
+  // La boleta de un cálculo ya generado usa una copia congelada del trabajador, que en meses anteriores a la migración conserva un empresaId antiguo
+  // que ya no existe: se busca la empresa por ese id, luego por el trabajador vigente y, por último, por la empresa seleccionada (así no sale en blanco).
+  const E=emp(w.empresaId)||emp((S.trabajadores.find(x=>x.id===w.id)||{}).empresaId)||emp(empSel)||{},[y,m]=perSel.split("-").map(Number),p=c.per||{};
   const g=k=>r2(c.ingresos.filter(x=>x.key===k).reduce((s,x)=>s+x.m,0));
   const d=k=>r2(c.descuentos.filter(x=>x.key===k).reduce((s,x)=>s+x.m,0));
   const pct=v=>fmt(v)+"%";
