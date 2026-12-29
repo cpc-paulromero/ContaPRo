@@ -828,12 +828,16 @@ function abrirPeriodo(a,m){
   const e=emp();const b=baseDe(e,a,m);if(!b||!b.compras.length)return false;a=+a;m=+m;
   const old=(P&&P.anio===a&&P.mes===m)?new Map(P.comps.map(c=>[c.key,c])):new Map();
   const comps=b.compras.map((o,i)=>buildComp(o,i));const dup=llavesProcesadas(e,a,m);
+  const rev=b.rev||{};
   for(const c of comps){
-    prepararComp(c,e,a,m,dup);const o=old.get(c.key);if(!o)continue;
+    prepararComp(c,e,a,m,dup);const o=old.get(c.key);
+    if(!o){const x=rev[c.key];if(x){   /* ajustes ya decididos en una sesión anterior (se guardan con el período) */
+      if(x.v){c.v=Object.assign({},x.v);}if(x.f)c.forzado=true;if(x.m)c.monedaOk=true;if(x.s){c.sscoReinc=true;}
+      if(x.i!==undefined){c.incluir=x.i;c.decision=null;c.userInc=true;}}continue;}
     c.cuenta=o.cuenta||c.cuenta;
     if(o.ssco&&!o.sscoReinc){if(o.prevIncl!==undefined)c.incluir=o.prevIncl;c.decision=o.prevDec||c.decision;}else{c.incluir=o.incluir;c.decision=o.decision;}
     if(JSON.stringify(o.v)!==JSON.stringify(o.orig))c.v=o.v;
-    c.forzado=o.forzado;c.monedaOk=o.monedaOk;c.sscoReinc=o.sscoReinc;
+    c.forzado=o.forzado;c.monedaOk=o.monedaOk;c.sscoReinc=o.sscoReinc;c.userInc=o.userInc;
   }
   for(const [k,o] of old)if(o.fuenteXml&&!comps.some(c=>c.key===k)){o.id=comps.length;comps.push(o);}
   const lg=b.log.filter(x=>x.tipo==='compras');const nombres=[...new Set(lg.map(x=>x.archivo))];
@@ -891,6 +895,16 @@ function descartarComps(cs){
   ids.forEach(i=>A.sel.delete(i));
   P.totalTxt=P.comps.reduce((s,c)=>s+c.v.total,0);
   marcaBase(e,P.anio,P.mes);save();aplicarXml();
+}
+/* guarda en el período los ajustes que decides en «2 · Revisar y exportar» (importes corregidos, «mantener ajuste», incluir/excluir...), para que no reaparezcan al cambiar de mes, recargar o volver a abrir */
+function persistRev(){
+  if(!P||!emp())return;const e=emp(),b=baseDe(e,P.anio,P.mes);if(!b)return;const r={};
+  for(const c of P.comps){if(c.fuenteXml||!c.key)continue;
+    const dv=JSON.stringify(c.v)!==JSON.stringify(c.orig);
+    if(dv||c.forzado||c.monedaOk||c.userInc||c.sscoReinc){const x={};if(dv)x.v=c.v;if(c.forzado)x.f=1;if(c.monedaOk)x.m=1;if(c.userInc)x.i=c.incluir;if(c.sscoReinc)x.s=1;r[c.key]=x;}}
+  if(JSON.stringify(r)===JSON.stringify(b.rev||{}))return;
+  if(Object.keys(r).length)b.rev=r;else delete b.rev;
+  marcaBase(e,P.anio,P.mes);save();
 }
 /* re-dibuja conservando la lista de proveedores desplegada y en el mismo lugar de la pantalla */
 function renderKeep(){
@@ -1207,7 +1221,7 @@ A.addXml=i=>{
 };
 A.usarXml=id=>{
   const c=P.comps.find(c=>c.id===id);if(!c||!c.xml)return;
-  c.v=Object.assign({},c.xml.v);c.forzado=false;render();toast('Importes reemplazados por los del XML.');
+  c.v=Object.assign({},c.xml.v);c.forzado=false;persistRev();render();toast('Importes reemplazados por los del XML.');
 };
 
 /* ================= datos de prueba (empresa ficticia) ================= */
@@ -1383,7 +1397,7 @@ A.repSsco=()=>{const e=emp();const f=filasReporteSsco(e);if(!f.length)return toa
   download(new Blob([csvTxt(r)],{type:'text/csv'}),`SSCO_excluidos_${e.ruc}_${iso(new Date())}.csv`);};
 A.reincSsco=async id=>{const c=P.comps.find(c=>c.id===id);if(!c)return;
   if(!(await ask(`Reincorporar ${c.serie}-${c.nro} de ${c.rs}.\n\nSegún el D. Leg. 1532 este comprobante no da derecho a crédito fiscal ni a gasto o costo, salvo que hayas solicitado la revisión dentro del plazo y la SUNAT haya resuelto a tu favor o esté en fiscalización parcial. Hazlo solo si cuentas con ese sustento.`,'Reincorporar bajo mi responsabilidad')))return;
-  c.sscoReinc=true;c.incluir=true;c.decision=null;render();};
+  c.sscoReinc=true;c.incluir=true;c.decision=null;persistRev();render();};
 A.reexclSsco=id=>{const c=P.comps.find(c=>c.id===id);if(!c)return;c.sscoReinc=false;aplicarSsco();render();};
 A.mockSsco=()=>{
   const e=[{ruc:'20512345678',razon:'SERVICIOS NUEVOS S.A.C.',fpub:'2026-09-30'},{ruc:'20555555551',razon:'COMERCIAL FANTASMA S.A.C. (ficticio)',fpub:'2026-08-31'},{ruc:'20555555552',razon:'INVERSIONES INEXISTENTES E.I.R.L. (ficticio)',fpub:'2026-08-31'},{ruc:'20555555553',razon:'SERVICIOS DEMO DEL SUR S.A.C. (ficticio)',fpub:'2026-07-31'}];
@@ -1495,7 +1509,7 @@ A.setRegla=ruc=>{const e=emp();const v=$('#rg_'+ruc).value.trim();if(!v)return;i
   const r=e.reglas[ruc];r.cuenta=v;r.estado='confirmada';save();render();toast('Regla guardada.');};
 A.delRegla=ruc=>{delete emp().reglas[ruc];save();render();};
 A.setGlosaTab=cta=>{const e=emp();const v=$('#gl_'+cta).value.trim();if(v)e.glosas[cta]=v;else delete e.glosas[cta];save();toast('Glosa guardada.');};
-A.decidir=(id,v)=>{P.comps.find(c=>c.id===id).incluir=v;render();};
+A.decidir=(id,v)=>{const c=P.comps.find(c=>c.id===id);c.incluir=v;c.userInc=true;persistRev();render();};
 A.setCuenta=(id,v,recordar)=>{
   v=String(v||'').trim();if(!v)return;if(!planOk(v))return toast('La cuenta '+v+' no existe en el plan de cuentas.','err');
   const e=emp(),c=P.comps.find(c=>c.id===id);
@@ -1507,16 +1521,16 @@ A.setCuenta=(id,v,recordar)=>{
 A.setCuentaInput=(id)=>A.setCuenta(id,$('#cu_'+id).value,$('#re_'+id).checked);
 A.setGlosa=(cta)=>{const v=$('#gp_'+cta).value.trim();if(!v)return toast('Escribe la glosa.','err');emp().glosas[cta]=v;save();render();};
 A.sugGlosa=(cta,txt)=>{$('#gp_'+cta).value=txt;};
-A.aceptar=id=>{const c=P.comps.find(c=>c.id===id);const p=proponer(c);if(!p.v)return toast('Sin propuesta automática: edita manualmente.','err');c.v=p.v;render();};
+A.aceptar=id=>{const c=P.comps.find(c=>c.id===id);const p=proponer(c);if(!p.v)return toast('Sin propuesta automática: edita manualmente.','err');c.v=p.v;persistRev();render();};
 A.aceptarTodas=()=>{let n=0,m=0;for(const c of pendientes().importes){const p=proponer(c);if(p.v){c.v=p.v;n++;}else m++;}render();toast(`${n} propuestas aceptadas.`+(m?` ${m} requieren edición manual.`:''),m?'err':'');};
 A.editar=id=>{const c=P.comps.find(c=>c.id===id);c.editando=true;render();};
 A.guardarEd=id=>{const c=P.comps.find(c=>c.id===id);const g=k=>toC($('#ed_'+id+'_'+k).value);
   c.v={bi:g('bi'),igv:g('igv'),bi2:c.v.bi2,igv2:c.v.igv2,bi3:c.v.bi3,igv3:c.v.igv3,ng:g('ng'),isc:g('isc'),icb:g('icb'),otros:g('otros'),total:g('total')};
-  c.editando=false;const r=validar(c);render();toast(r.ok?'Comprobante validado.':'Sigue sin cuadrar o sin una tasa válida; revisa los importes.',r.ok?'':'err');};
+  c.editando=false;const r=validar(c);persistRev();render();toast(r.ok?'Comprobante validado.':'Sigue sin cuadrar o sin una tasa válida; revisa los importes.',r.ok?'':'err');};
 A.cancelarEd=id=>{P.comps.find(c=>c.id===id).editando=false;render();};
-A.restaurar=id=>{const c=P.comps.find(c=>c.id===id);c.v=Object.assign({},c.orig);c.forzado=false;render();};
-A.forzar=async id=>{if(await ask('¿Mantener este comprobante tal como viene del SIRE, sin ajustar?'))  {P.comps.find(c=>c.id===id).forzado=true;render();}};
-A.okMoneda=id=>{P.comps.find(c=>c.id===id).monedaOk=true;render();};
+A.restaurar=id=>{const c=P.comps.find(c=>c.id===id);c.v=Object.assign({},c.orig);c.forzado=false;persistRev();render();};
+A.forzar=async id=>{if(await ask('¿Mantener este comprobante tal como viene del SIRE, sin ajustar?'))  {P.comps.find(c=>c.id===id).forzado=true;persistRev();render();}};
+A.okMoneda=id=>{P.comps.find(c=>c.id===id).monedaOk=true;persistRev();render();};
 
 /* ================= generación del Excel ================= */
 function filaDe(c,e){
