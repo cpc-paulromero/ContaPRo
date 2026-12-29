@@ -720,7 +720,7 @@ function calcMes(w,per,periodo){
   add(ingresos,{nombre:`Horas extras (${heHoras} h)`,m:heMonto,es:true,pen:true,key:"he"});
   add(ingresos,{nombre:"Movilidad supeditada a asistencia",m:r2(num(per.movilidad)),es:false,pen:false,key:"mov"});
   add(ingresos,{nombre:"C.T.S.",m:r2(num(per.ctsPago)),es:false,pen:false,key:"cts"});
-  // Gratificación (por defecto en julio y diciembre) – inafecta a EsSalud (Ley 30334), afecta a AFP/ONP
+  // Gratificación (por defecto en julio y diciembre) – inafecta a EsSalud, AFP y ONP (Ley 30334)
   const gratiAuto=(pm===7||pm===12)&&R.gratiFactor>0;
   const gratiOn=per.gratiIncluir===undefined?gratiAuto:!!per.gratiIncluir;
   let grati=0,bonif=0,gratiSug=0,bonifSug=0;
@@ -730,7 +730,7 @@ function calcMes(w,per,periodo){
     bonifSug=r2(grati*cfg.bonifExtra/100);
     bonif=vacio("bonif")?bonifSug:r2(num(per.bonif));
   }
-  add(ingresos,{nombre:"Gratificación",m:grati,es:false,pen:true,key:"grati"});
+  add(ingresos,{nombre:"Gratificación",m:grati,es:false,pen:false,key:"grati"});
   add(ingresos,{nombre:"Bonificación extraordinaria",m:bonif,es:false,pen:false,key:"bonif"});
   (per.extras||[]).forEach(x=>{const m=r2(num(x.monto));if(!m)return;
     if(x.tipo==="ingreso")ingresos.push({nombre:nomExtra(x.nombre,x.plame,"ingreso"),m,es:!!x.afecto,pen:!!x.afecto,key:"x",plame:x.plame||""});
@@ -1073,6 +1073,7 @@ function recalcGen(g,p){
     else if(d.key==="x"){const x=exD[k++];d.es=d.pen=!!(x&&x.afecto)}
     else if(d.key==="d"){const cc=S.conceptos.find(y=>y.id===d.cid);d.es=!!(cc&&cc.afectoEssalud);d.pen=!!(cc&&cc.afectoPension)}
     else d.es=d.pen=false});
+  c.ingresos.forEach(i=>{if(i.key==="grati")i.pen=false});   // gratificación: inafecta a AFP/ONP (Ley 30334), también en cálculos antiguos
   const sum=(a,f)=>r2(a.filter(f).reduce((s,x)=>s+x.m,0));
   c.baseSalud=Math.max(0,r2(sum(c.ingresos,x=>x.es)-sum(c.descuentos,x=>x.es)));
   c.basePen=Math.max(0,r2(sum(c.ingresos,x=>x.pen)-sum(c.descuentos,x=>x.pen)));
