@@ -73,7 +73,7 @@ img,svg,canvas{max-width:100%}
   main{padding:14px 14px 70px}
   nav{padding:8px 14px 0}
 }
-header .emp input[type=month]{padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#111;font-size:13px}
+header .emp input[type=month],header .emp select{padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#111;font-size:13px}
 .sub{display:flex;gap:6px;padding:8px 20px 0;flex-wrap:wrap}
 .sub button{border:1px solid var(--line);background:var(--card);color:var(--mut);padding:6px 12px;border-radius:16px;cursor:pointer;font-size:13px}
 .sub button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -137,7 +137,7 @@ tfoot td{font-weight:700;border-top:2px solid var(--navy,#1f2a4d);background:#f4
   <button id="cloudStat" class="b" type="button" onclick="A.tab('sire')" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.35);font-size:12px">Modo local · los archivos no salen del navegador</button>
   <button id="btnSalir" class="b" type="button" onclick="A.salir()" style="display:none;background:transparent;color:#fff;border-color:rgba(255,255,255,.35);font-size:12px">Cerrar sesión</button>
   <div class="emp"><span>Empresa:</span><select id="selEmp" onchange="A.setEmp(this.value)"></select></div>
-  <div class="emp"><span>Período:</span><input type="month" id="perG" onchange="A.setPer(this.value)" title="Período de trabajo: lo usan Fuentes, Compras y Ventas"></div>
+  <div class="emp"><span>Período:</span><select id="perM" aria-label="Mes del período" title="Mes de trabajo: lo usan Fuentes, Compras y Ventas" onchange="A.setPerDesdeSelects()"></select><select id="perA" aria-label="Año del período" title="Año de trabajo: lo usan Fuentes, Compras y Ventas" onchange="A.setPerDesdeSelects()"></select></div>
 </header>
 <nav id="tabs"></nav>
 <div id="subtabs"></div>
@@ -673,6 +673,7 @@ const perAM=()=>PER.split('-').map(Number);
 A.per=()=>PER;   // período global de trabajo (fuente única; lo leen Planillas PRo y los módulos)
 A.setPer=v=>{if(!/^\d{4}-\d{2}$/.test(v||''))return;PER=v;try{localStorage.setItem('lmi_per',v);}catch(e){}
   const [a,m]=perAM();P=null;A.repC=null;if(emp()&&baseDe(emp(),a,m)&&baseDe(emp(),a,m).compras.length)abrirPeriodo(a,m);render();};
+A.setPerDesdeSelects=()=>{const m=$('#perM'),a=$('#perA');if(m&&a&&m.value&&a.value)A.setPer(a.value+'-'+m.value);};
 A.salir=()=>{if(window.SireSync)SireSync.salir();};
 
 function mesLabel(a,m){return MESES[m-1]+' '+a;}
@@ -1650,7 +1651,7 @@ function render(){
    $('#subtabs').className=g0[2].length>1?'sub':'';
    $('#subtabs').innerHTML=g0[2].length>1?g0[2].map(([k,l])=>{const n=k==='ssco'?ns:(window.AlertasSunat&&/^alertas[NM]$/.test(k)?AlertasSunat.sinLeer(k==='alertasM'?'Mensajes':'Notificaciones'):0);return `<button class="${TAB===k?'on':''}" ${n?'style="color:var(--err);font-weight:700"':''} onclick="A.tab('${k}')">${l}${n?' ('+n+')':''}</button>`;}).join(''):'';}
   {const nv=$('#tabs'),on=nv&&nv.querySelector('.on');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=Math.max(0,on.offsetLeft-(nv.clientWidth-on.offsetWidth)/2);}   // en celular el menú se desliza: deja visible la pestaña activa
-  {const pg=$('#perG');if(pg&&pg.value!==PER)pg.value=PER;}
+  {const pm=$('#perM'),pa=$('#perA');if(pm&&pa){const [ya,ma]=PER.split('-');const y0=new Date().getFullYear()+1;if(!pm.options.length)pm.innerHTML=MESES.map((x,i)=>`<option value="${String(i+1).padStart(2,'0')}">${x}</option>`).join('');if(!pa.options.length||+pa.options[pa.options.length-1].value!==Math.max(y0,+ya)){const ys=[];for(let y=Math.min(2015,+ya);y<=Math.max(y0,+ya);y++)ys.push(y);pa.innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('');}pm.value=ma;pa.value=ya;}}
   const sel=$('#selEmp');const rs=Object.keys(DB.empresas);
   sel.innerHTML=rs.length?rs.map(r=>`<option value="${r}" ${r===DB.activa?'selected':''}>${esc(r)} · ${esc(DB.empresas[r].nombre)}</option>`).join(''):'<option value="">(sin empresas)</option>';
   const v={inicio:()=>window.Inicio?Inicio.view():'',alertasN:()=>window.AlertasSunat?AlertasSunat.view('Notificaciones'):'',alertasM:()=>window.AlertasSunat?AlertasSunat.view('Mensajes'):'',cruceC:()=>window.Cruce?Cruce.viewMod('compras'):'',cruceV:()=>window.Cruce?Cruce.viewMod('ventas'):'',corrV:()=>window.Cruce?Cruce.viewCorr('ventas'):'',sunatC:()=>vSunat('compras'),sunatV:()=>vSunat('ventas'),fmtV:vFmtV,emp:vEmp,hist:vHist,fuentes:()=>window.Cruce?Cruce.vistaFuentes():'<div class="card">Cargando módulo…</div>',proc:vProc,ventas:vVentas,plan:()=>'',sire:()=>window.SireSync?SireSync.view():'<div class="card">Cargando módulo de nube…</div>',detr:()=>window.Detr?Detr.view():'',r4:()=>window.Renta4?Renta4.view():'',cruce:()=>window.Cruce?Cruce.view():'<div class="card">Cargando módulo…</div>',maest:()=>window.Maestros?Maestros.view():'',usr:()=>window.Usuarios?Usuarios.view():'',his:vHis,fmt:vFmt,ssco:vSsco,cfg:vCfg,resp:vResp}[TAB];
